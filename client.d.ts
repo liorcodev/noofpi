@@ -10,6 +10,8 @@ declare module "virtual:noofpi/config" {
     routeRules: RouteRules;
     head: HeadConfig;
     doofpi: DoofpiConfig;
+    /** Whether sessions are on */
+    session: boolean;
     devtools: boolean;
   }
   export const publicConfig: VirtualConfig;

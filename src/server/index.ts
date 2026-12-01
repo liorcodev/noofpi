@@ -1,7 +1,12 @@
 export { createHandler } from "./handler";
-export type { Handler, HandlerOptions } from "./handler";
+export type { Handler, HandlerContext, HandlerOptions } from "./handler";
 export { proxyRequest, resolveProxyTarget } from "./proxy";
 export { getRequestCookies } from "./cookies";
+export { getSession, sessionGuard } from "./session";
+export type { SessionGuardOptions } from "./session";
+export type { Session, SessionData, SessionConfig } from "../session";
+export type { CorsOptions } from "../cors";
+export type { CacheRule, RedirectRule, RouteRule } from "../route-rules";
 export {
   booleanCodec,
   defineCookie,
@@ -42,6 +47,7 @@ export type {
   ServerConfig,
   RenderContext,
   RenderResult,
+  StreamRenderResult,
 } from "./types";
 
 /** Typing helper for `server/middleware/*.ts` */

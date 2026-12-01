@@ -202,7 +202,9 @@ export function noofpiPlugin(options: {
           return [
             userDoofpi ? `import userDoofpi from ${imp(userDoofpi)};` : "",
             userProxy ? `import userProxyHook from ${imp(userProxy)};` : "",
-            ssr ? `export { render } from 'noofpi/runtime/entry-server';` : "",
+            ssr
+              ? `export { render, renderStream } from 'noofpi/runtime/entry-server';`
+              : "",
             `export const config = ${JSON.stringify(toServerConfig(config))};`,
             `export const doofpi = ${userDoofpi ? "userDoofpi" : "undefined"};`,
             `export const proxyHook = ${userProxy ? "userProxyHook" : "undefined"};`,

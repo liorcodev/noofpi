@@ -41,6 +41,34 @@ export function collectState(
   return state;
 }
 
+/** The state `key` of a payload's app, created (from the transferred value or `init`) on first use */
+export function stateOf<T>(
+  payload: NoofpiPayloadState,
+  key: string,
+  init?: () => T,
+): Ref<T | undefined> {
+  const registry = registryOf(payload);
+  let state = registry.get(key) as Ref<T | undefined> | undefined;
+  if (!state) {
+    const hydrated = !payload.server && payload.state && key in payload.state;
+    state = ref(hydrated ? payload.state![key] : undefined) as Ref<
+      T | undefined
+    >;
+    registry.set(key, state);
+  }
+  if (state.value === undefined && init) state.value = init();
+  return state;
+}
+
+/** Sets the state `key` of a server render before the page runs (so it is also transferred to the browser) */
+export function seedState(
+  payload: NoofpiPayloadState,
+  key: string,
+  value: unknown,
+): void {
+  stateOf(payload, key).value = value;
+}
+
 /**
  * Reactive state shared by every caller that uses the same `key`. It is created per request on the server
  * (unlike a module-level `ref`, which would be shared between requests), embedded in the HTML and picked up by the
@@ -58,16 +86,5 @@ export function useState<T>(key: string, init?: () => T): Ref<T | undefined> {
     throw new Error(
       "[noofpi] useState() must be called while rendering a request or in the browser",
     );
-
-  const registry = registryOf(payload);
-  let state = registry.get(key) as Ref<T | undefined> | undefined;
-  if (!state) {
-    const hydrated = !payload.server && payload.state && key in payload.state;
-    state = ref(hydrated ? payload.state![key] : undefined) as Ref<
-      T | undefined
-    >;
-    registry.set(key, state);
-  }
-  if (state.value === undefined && init) state.value = init();
-  return state;
+  return stateOf(payload, key, init);
 }

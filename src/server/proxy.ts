@@ -1,4 +1,5 @@
 import { PROXY_PREFIX, type ProxyHook } from "./types";
+import { findSession } from "./session";
 
 const FORWARDED_REQUEST_HEADERS = [
   "accept",
@@ -49,7 +50,13 @@ export function resolveProxyTarget(
 
 export async function proxyRequest(
   request: Request,
-  options: { base: string; root: string; hook?: ProxyHook },
+  options: {
+    base: string;
+    root: string;
+    hook?: ProxyHook;
+    /** Name of a cookie (the session's) that is not forwarded */
+    omitCookie?: string;
+  },
 ): Promise<Response> {
   const url = new URL(request.url);
   const target = resolveProxyTarget(
@@ -65,8 +72,23 @@ export async function proxyRequest(
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
+  // The session is for this server only: the remote API must never see its cookie
+  if (options.omitCookie) {
+    const kept = (headers.get("cookie") ?? "")
+      .split(";")
+      .filter((part) => part.split("=")[0]!.trim() !== options.omitCookie)
+      .join(";")
+      .trim();
+    if (kept) headers.set("cookie", kept);
+    else headers.delete("cookie");
+  }
 
-  const hooked = await options.hook?.({ request, headers, target });
+  const hooked = await options.hook?.({
+    request,
+    headers,
+    target,
+    session: findSession(request),
+  });
   if (hooked instanceof Response) return hooked;
 
   const hasBody = request.method !== "GET" && request.method !== "HEAD";

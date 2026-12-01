@@ -16,6 +16,15 @@ describe("importOptional", () => {
     ).rejects.toThrow(/Images needs sharp: install it .*bun add sharp/);
   });
 
+  it("recognizes the stub a vite build leaves for a missing optional peer dependency", async () => {
+    const stub = new Error(
+      'Could not resolve "securegeer/hmac" imported by "noofpi". Is it installed?',
+    );
+    await expect(
+      importOptional(() => Promise.reject(stub), ["securegeer"], "session"),
+    ).rejects.toThrow(/session needs securegeer: .*bun add securegeer/);
+  });
+
   it("passes on other failures, including a missing package that is not an optional one", async () => {
     const other = notFound("Cannot find package 'lodash' imported from x");
     await expect(

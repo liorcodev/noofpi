@@ -15,6 +15,11 @@ import {
   type ResolvedImages,
 } from "./images";
 import {
+  resolvePrerender,
+  type PrerenderConfig,
+  type ResolvedPrerender,
+} from "./prerender";
+import {
   toPublicRouteRules,
   usesFetchMode,
   validateRouteRules,
@@ -27,6 +32,11 @@ import {
 } from "./security";
 import { resolveSeo, type ResolvedSeo, type SeoConfig } from "./seo";
 import type { ServerConfig } from "./server/types";
+import {
+  resolveSession,
+  type ResolvedSession,
+  type SessionConfig,
+} from "./session";
 
 export { FETCH_MODES, BUILD_PRESETS };
 export type { FetchMode, BuildPreset };
@@ -34,8 +44,14 @@ export type { FetchMode, BuildPreset };
 export interface NoofpiConfig {
   /** Render pages on the server (`true`, default) or ship a client-only SPA (`false`) */
   ssr?: boolean;
-  /** Per-route overrides keyed by URL pattern (`/admin/**`, `/users/*`, `/about`), e.g. `{ "/admin/**": { ssr: false, fetch: "pfetch" } }` */
+  /** Stream server-rendered pages: the HTML shell is sent as soon as the route is resolved and the page follows while data loads. Default: `false`. `routeRules[...].stream` overrides it per route */
+  streaming?: boolean;
+  /** Per-route overrides keyed by URL pattern (`/admin/**`, `/users/*`, `/about`), e.g. `{ "/admin/**": { ssr: false, fetch: "pfetch" }, "/blog/**": { prerender: true, cache: { maxAge: 60, swr: 600 } } }` */
   routeRules?: RouteRules;
+  /** What `noofpi generate` prerenders besides the pages `routeRules` marks with `prerender: true` */
+  prerender?: PrerenderConfig;
+  /** Signed or encrypted cookie sessions: `getSession(request)` on the server, `useSession()` in components, `sessionGuard()` for a server middleware. Needs the `NOOFPI_SESSION_SECRET` environment variable. `true` for the defaults. Off unless set */
+  session?: boolean | SessionConfig;
   /** Default `<head>` of every page: `title` (put `%s` where a page's `useHead({ title })` goes), `meta`, `link`, `htmlAttrs`, `bodyAttrs` */
   head?: HeadConfig;
   /** Enable the built-in Tailwind CSS (v4) vite plugin */
@@ -67,11 +83,11 @@ export interface NoofpiConfig {
     host?: string;
   };
   build?: {
-    /** Deploy target of `noofpi build`: `node` (default), `bun`, `docker`, `cloudflare-worker`, `cloudflare-pages` or `github-pages` (static SPA). `--preset` overrides it */
+    /** Deploy target of `noofpi build`: `node` (default), `bun`, `docker-node`, `docker-bun`, `cloudflare-worker`, `cloudflare-pages` or `github-pages` (static SPA). `--preset` overrides it */
     preset?: BuildPreset;
-    /** Options of the generated `.output/Dockerfile` (`docker` preset) */
+    /** Options of the generated `.output/Dockerfile` (`docker-node` and `docker-bun` presets) */
     docker?: {
-      /** Base image of both build stages. Default: `node:22-alpine` (`oven/bun:1` when the project uses bun) */
+      /** Base image of both build stages. Default: `node:22-alpine` (`oven/bun:1` with `docker-bun`) */
       image?: string;
       /** Path the image `HEALTHCHECK` requests (any status below 500 is healthy), or `false` for no healthcheck. Default: `/` */
       healthcheck?: string | false;
@@ -85,7 +101,10 @@ export interface NoofpiConfig {
 
 export interface ResolvedNoofpiConfig {
   ssr: boolean;
+  streaming: boolean;
   routeRules: RouteRules;
+  prerender: ResolvedPrerender;
+  session: ResolvedSession | undefined;
   head: HeadConfig;
   tailwind: boolean;
   autoImports: boolean;
@@ -111,6 +130,8 @@ export interface PublicNoofpiConfig {
   routeRules: RouteRules;
   head: HeadConfig;
   doofpi: { fetch: FetchMode; url: string | undefined; root: string };
+  /** Whether sessions are on, so a page the server did not render asks for the session */
+  session: boolean;
   devtools: boolean;
 }
 
@@ -135,6 +156,10 @@ export function resolveConfig(input: NoofpiConfig = {}): ResolvedNoofpiConfig {
 
   const routeRules = input.routeRules ?? {};
   validateRouteRules(routeRules, ssr);
+  if (input.streaming !== undefined && typeof input.streaming !== "boolean")
+    throw new Error("[noofpi] streaming must be a boolean");
+  if (input.streaming && !ssr)
+    throw new Error("[noofpi] streaming: true needs ssr: true");
 
   let url = input.doofpi?.url;
   const remoteRule = Object.entries(routeRules).find(
@@ -190,7 +215,10 @@ export function resolveConfig(input: NoofpiConfig = {}): ResolvedNoofpiConfig {
 
   return {
     ssr,
+    streaming: input.streaming ?? false,
     routeRules,
+    prerender: resolvePrerender(input.prerender),
+    session: resolveSession(input.session),
     head: input.head ?? {},
     tailwind: input.tailwind ?? false,
     autoImports: input.autoImports ?? true,
@@ -222,12 +250,14 @@ export function toPublicConfig(
     routeRules: toPublicRouteRules(config.routeRules),
     head: config.head,
     doofpi: { fetch, url: direct ? url : undefined, root },
+    session: config.session !== undefined,
     devtools: config.devtools,
   };
 }
 
 /** Config of the generated server module (the only place besides dfetch where `doofpi.url` is available) */
 export function toServerConfig(config: ResolvedNoofpiConfig): ServerConfig {
-  const { ssr, doofpi, routeRules, head, security } = config;
-  return { ssr, doofpi, routeRules, head, security };
+  const { ssr, streaming, doofpi, routeRules, head, security, session } =
+    config;
+  return { ssr, streaming, doofpi, routeRules, head, security, session };
 }

@@ -14,10 +14,12 @@ export async function importOptional<T>(
       code?: string;
       message?: string;
     };
-    if (
-      (code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND") &&
-      packages.some((name) => message?.includes(name))
-    )
+    // A vite build replaces an unresolvable optional peer dependency with a module that throws this (no error code)
+    const missing =
+      code === "ERR_MODULE_NOT_FOUND" ||
+      code === "MODULE_NOT_FOUND" ||
+      message?.startsWith("Could not resolve ");
+    if (missing && packages.some((name) => message?.includes(name)))
       throw new Error(
         `[noofpi] ${feature} needs ${packages.join(" and ")}: install ${packages.length > 1 ? "them" : "it"} with your package manager (for example \`bun add ${packages.join(" ")}\`)`,
         { cause: error },

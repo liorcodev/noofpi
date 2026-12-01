@@ -12,6 +12,7 @@ export const RUNTIME_IMPORTS = [
   "useError",
   "useCookie",
   "useCookies",
+  "useSession",
   "useDoofpi",
   "useDoofpiFetch",
   "useDoofpiForm",

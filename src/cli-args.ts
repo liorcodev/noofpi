@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 export const COMMANDS = [
   "dev",
   "build",
+  "generate",
   "start",
   "preview",
   "prepare",

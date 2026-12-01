@@ -2,6 +2,9 @@ export { createNoofpiApp } from "./app";
 export { useAsyncData } from "./async-data";
 export { useState } from "./state";
 export { useCookie, useCookies } from "./cookie";
+export { useSession } from "./session";
+export type { UseSession } from "./session";
+export type { SessionData } from "../session";
 export type { UseCookieCodecOptions, UseCookieOptions } from "./cookie";
 export {
   booleanCodec,
@@ -65,6 +68,8 @@ export type { AsyncDataError } from "../payload";
 export type { RequestEntry } from "../requests";
 export type { HeadConfig, HeadInput, HeadTag } from "../head";
 export type { RouteRule, RouteRules } from "../route-rules";
+export type { CacheRule, RedirectRule } from "../route-rules";
+export type { CorsOptions } from "../cors";
 export { createRoutes, filePathToRoute } from "./routes";
 export { createDoofpiClient } from "./doofpi-client";
 export { navigateTo } from "./navigate";

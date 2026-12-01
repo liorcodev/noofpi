@@ -11,9 +11,9 @@ describe("parseCliArgs", () => {
       host: "0.0.0.0",
       open: true,
     });
-    expect(parseCliArgs(["build", "--preset=docker"])).toMatchObject({
+    expect(parseCliArgs(["build", "--preset=docker-bun"])).toMatchObject({
       command: "build",
-      preset: "docker",
+      preset: "docker-bun",
       open: false,
     });
   });

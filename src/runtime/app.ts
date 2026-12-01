@@ -37,7 +37,9 @@ import {
 import { createMiddlewareGuard, createMiddlewareRegistry } from "./middleware";
 import { setBrowserRouter } from "./navigate";
 import { runPlugins } from "./plugins";
-import { setBrowserState } from "./state";
+import { refreshSession, SESSION_STATE_KEY } from "./session";
+import { seedState, setBrowserState, stateOf } from "./state";
+import type { SessionData } from "../session";
 import { addEntries, createRequestLog, type RequestLog } from "./inspector";
 import { createCookieJar, type CookieJar } from "../cookies";
 import type { NoofpiErrorData } from "../error";
@@ -56,6 +58,8 @@ export interface NoofpiAppContext extends Omit<DoofpiClientContext, "origin"> {
   acceptLanguage?: string;
   /** The server's jar for the request; without it the server builds one from `cookie` and the browser uses `document.cookie` */
   cookies?: CookieJar;
+  /** The part of the session the browser may see (server only), shown by `useSession()` */
+  session?: SessionData;
 }
 
 export function createNoofpiApp(ctx: NoofpiAppContext): {
@@ -121,6 +125,9 @@ export function createNoofpiApp(ctx: NoofpiAppContext): {
         ...(hydrate ? readPayload() : { data: {}, errors: {} }),
       };
   app.provide(PAYLOAD_KEY, payload);
+  // What the browser may know of the session travels as state, so `useSession()` agrees between SSR and hydration
+  if (ctx.server && ctx.session && Object.keys(ctx.session).length)
+    seedState(payload, SESSION_STATE_KEY, ctx.session);
   // After the middleware guard (`beforeEach`): a page's loader only runs for a navigation that was not redirected or aborted
   const loaders = installLoaders(router, {
     payload,
@@ -137,6 +144,9 @@ export function createNoofpiApp(ctx: NoofpiAppContext): {
   });
   app.provide(LOADER_KEY, loaders.state);
   if (!ctx.server) setBrowserState(payload);
+  // A page the server did not render has no session in it: ask for it
+  if (!ctx.server && !hydrate && publicConfig.session)
+    refreshSession(stateOf(payload, SESSION_STATE_KEY)).catch(() => {});
   if (log && payload.requests) addEntries(log, payload.requests);
   const error: ErrorState = ref<NoofpiErrorData | null>(payload.error ?? null);
   app.provide(ERROR_KEY, error);

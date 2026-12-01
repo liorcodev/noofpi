@@ -4,6 +4,29 @@ All notable changes to noofpi are documented here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-01
+
+### Added
+
+- **Prerendering.** `routeRules[...].prerender: true` marks pages, `prerender.routes` lists extra URLs (dynamic pages nothing links to), and the new `noofpi generate` command renders them with the server renderer and writes real HTML files (`about/index.html`) into `.output/public`, next to the client build and an SPA `404.html` fallback for every other path. Marked pages are followed through their links (`prerender.crawlLinks`, default on), so `"/users/*": { prerender: true }` also writes the user pages the home page links to. Without any marked page, every static page is prerendered (`prerender: false` leaves one out). `generate` targets `github-pages` or `cloudflare-pages` (`--preset`; default: `build.preset` when static, else `github-pages`) and leaves no server behind. For `cloudflare-pages` it also writes `_headers` (the security headers, `headers` and `cache` rules) and `_redirects` (`redirect` rules); `github-pages` cannot apply those, and the build says which rules were skipped. `noofpi build --preset github-pages` generates too when pages are marked. A named page that fails to prerender stops the build; one found by a link, or prerendered by default, is skipped and reported.
+- **`routeRules` `cache`, `headers`, `redirect` and `cors`**, on every server preset:
+  - `cache: { maxAge, swr?, vary?, server? }` keeps rendered pages in the server's memory and sends `Cache-Control: public, max-age, stale-while-revalidate`. A fresh page is served without rendering; a stale one (within `swr` seconds) is served at once while a new one renders in the background (Workers: kept alive with `ctx.waitUntil`). Concurrent requests share one render. `X-Noofpi-Cache` is `HIT`, `STALE`, `MISS` or `BYPASS`. A page that sets a cookie, is not a `200`, has a CSP nonce, or is requested with a session is never shared. `server: false` only sends the header, for a CDN.
+  - `headers` sets response headers on everything the noofpi server answers for matching paths; matching rules are merged, the most specific winning per header.
+  - `redirect: "/new"` or `{ to, status }` (`301`, `302`, `303`, `307` default, `308`) redirects before anything else runs, keeps the query, and `"/blog/**": { redirect: "/articles/**" }` keeps the rest of the path.
+  - `cors: true | { origin, methods, allowHeaders, exposeHeaders, credentials, maxAge }` adds CORS headers and answers preflights (`OPTIONS`) without running middleware. With `credentials`, the request's origin is echoed instead of `*`. CORS does not relax `security.csrf`: list the origin in `security.csrf.allowedOrigins` too.
+- **Streaming SSR.** `streaming: true`, or `routeRules[...].stream: true` per page, sends the HTML shell as soon as the route is resolved and the page markup while `useAsyncData` is still fetching, using Vue's `renderToWebStream`. Data, `useState` and errors follow in the payload at the end. The head set by components is applied in the browser after hydration, so crawlers and link previewers (by `User-Agent`) get the complete page at once. An error before the first bytes still renders `app/error.vue` with its status; a later one is reported and shown by the browser. A page with a `cache` rule is not streamed.
+- **Sessions.** The `session` option (`true` or `{ name, maxAge, mode, expose, cookie }`) adds an encrypted (default) or signed cookie session, built on [`securegeer`](https://www.npmjs.com/package/securegeer) (AES-256-GCM, HMAC-SHA256), an optional peer dependency: install it to use sessions (`bun add securegeer`). Without `session` in the config nothing needs it, and a missing package is reported with the name to install. The secret is read at runtime from `NOOFPI_SESSION_SECRET` (a Workers binding or `process.env`, at least 32 characters), and `NOOFPI_SESSION_SECRET_PREVIOUS` still opens cookies made before a rotation. Server code uses `getSession(request)` (`noofpi/server`, also in `server/middleware`, doofpi endpoints and the `server/proxy.ts` hook, which gets `session` in its context): `data`, `update()`, `clear()`; changes are saved with the response. `sessionGuard({ match, exclude, allow, redirect })` is a ready-made server middleware that answers `401`, or redirects page requests to a login page. `useSession()` in components returns `{ data, refresh }` with the keys listed in `session.expose`, the same on the server and after hydration; everything else stays on the server. The pfetch proxy no longer forwards the session cookie (only that one, other cookies still go through) to the remote API.
+- The server handler takes a third argument, `ctx` (`{ waitUntil }`), which the Cloudflare entries pass on.
+
+### Changed
+
+- The static `github-pages` build no longer fails for the default `lfetch` fetch mode unless the project has a `server/doofpi.ts` (the local API it cannot serve).
+- `toPublicRouteRules()` only sends `ssr` and `fetch` to the browser.
+
+### Changed
+
+- **Breaking:** the `docker` preset is replaced by `docker-node` and `docker-bun`. Both write `.output/Dockerfile`: `docker-node` for a Node image (`node:22-alpine`), `docker-bun` for a Bun image (`oven/bun:1`) with the Bun server build (`Bun.serve`). The image no longer depends on whether `bun.lock` exists in the project. `build.docker.image` and `build.docker.healthcheck` apply to both.
+
 ## [2.0.1] - 2026-11-27
 
 ### Fixed

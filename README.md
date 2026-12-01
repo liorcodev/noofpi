@@ -29,11 +29,12 @@ bun add noofpi doofpi
 
 Requires Node.js 20 or newer (or Bun). `doofpi` is a peer dependency (`>=1.3.1`).
 
-`tailwindcss`, `@tailwindcss/vite` and `sharp` are optional peer dependencies, install them when you use the feature:
+`tailwindcss`, `@tailwindcss/vite`, `sharp` and `securegeer` are optional peer dependencies, install them when you use the feature:
 
 ```sh
 bun add tailwindcss @tailwindcss/vite   # tailwind: true
 bun add sharp                           # importing images with ?image
+bun add securegeer                      # session
 ```
 
 ## CLI
@@ -41,6 +42,7 @@ bun add sharp                           # importing images with ?image
 ```
 noofpi dev        Start the dev server with live reload
 noofpi build      Build for production into .output/
+noofpi generate   Prerender pages into static HTML files (github-pages, cloudflare-pages)
 noofpi start      Run the production build
 noofpi preview    Build, then run the production build
 noofpi prepare    Generate the .noofpi/ type declarations
@@ -53,7 +55,9 @@ Options: `--root <dir>`, `--port <port>`, `--host <host>`, `--open`, `--preset <
 
 `noofpi typecheck` needs `vue-tsc` and `typescript` in the project. Arguments after `--` go to vue-tsc: `noofpi typecheck -- --project tsconfig.app.json`.
 
-`noofpi preview` works with the `node`, `bun` and `docker` presets.
+`noofpi preview` works with the `node`, `bun`, `docker-node` and `docker-bun` presets.
+
+`noofpi generate` renders the pages marked with `routeRules[...].prerender` (every static page when none is marked) and writes them as HTML files into `.output/public`, ready for static hosting.
 
 ## Documentation
 

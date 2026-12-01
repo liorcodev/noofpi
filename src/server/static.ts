@@ -22,7 +22,7 @@ const MIME: Record<string, string> = {
   ".map": "application/json",
 };
 
-/** Text-like files `noofpi build` precompresses (`.br` and `.gz` next to them) for the node, bun and docker presets */
+/** Text-like files `noofpi build` precompresses (`.br` and `.gz` next to them) for the node, bun, docker-node and docker-bun presets */
 export const COMPRESSIBLE_EXTENSIONS = new Set([
   ".html",
   ".js",

@@ -11,6 +11,7 @@ import { SSR_OUTLET } from "../server/types";
 import { precompressDir } from "./compress";
 import { DOCKERIGNORE, dockerfile } from "./docker";
 import { scanPages } from "./layouts";
+import { headersFile, redirectsFile } from "./static-files";
 import { readUserWranglerConfig, workerWranglerConfig } from "./wrangler";
 
 export const OUTPUT_DIR = ".output";
@@ -35,6 +36,7 @@ export function presetEntryCode(
   const { port } = config.devServer;
   switch (preset) {
     case "bun":
+    case "docker-bun":
       return [
         `import { fileURLToPath } from 'node:url';`,
         `import { serveBun } from 'noofpi/server/bun';`,
@@ -46,7 +48,7 @@ export function presetEntryCode(
     case "cloudflare-worker":
       return [
         HANDLER,
-        `export default { fetch: (request, env) => handler(request, env) };`,
+        `export default { fetch: (request, env, ctx) => handler(request, env, ctx) };`,
       ].join("\n");
     case "cloudflare-pages":
       return [
@@ -56,7 +58,7 @@ export function presetEntryCode(
         `const apiRoot = mod.config.doofpi.root;`,
         `const isApiPath = (pathname) => pathname.startsWith('/_noofpi/') || pathname === apiRoot || pathname.startsWith(apiRoot + '.') || pathname.startsWith(apiRoot + '/');`,
         `const isFile = (request) => { const { pathname } = new URL(request.url); return (request.method === 'GET' || request.method === 'HEAD') && /\\.[a-z0-9]+$/i.test(pathname) && !isApiPath(pathname); };`,
-        `export default { fetch: (request, env) => isFile(request) && env.ASSETS ? env.ASSETS.fetch(request) : handler(request, env) };`,
+        `export default { fetch: (request, env, ctx) => isFile(request) && env.ASSETS ? env.ASSETS.fetch(request) : handler(request, env, ctx) };`,
       ].join("\n");
     default:
       return [
@@ -178,11 +180,28 @@ export async function writeSeoFiles(
   if (seo.robots) await write("robots.txt", robotsTxt(seo));
 }
 
+/** Static hosting has no server to render the shell, so the head defaults are baked in here. Pages rendered later replace it */
+async function writeStaticShell(
+  outDir: string,
+  config: ResolvedNoofpiConfig,
+): Promise<void> {
+  const index = path.join(outDir, "public/index.html");
+  const html = applyHead(
+    readFileSync(index, "utf-8"),
+    resolveHead(config.head),
+  ).replace(SSR_OUTLET, () => "");
+  await writeFile(index, html);
+  // Static hosts serve 404.html for unknown paths, which lets the client router handle deep links
+  await writeFile(path.join(outDir, "public/404.html"), html);
+}
+
 /** Writes what a preset needs next to the build (deploy config, Dockerfile) and removes what it must not serve */
 export async function finishPresetBuild(
   root: string,
   config: ResolvedNoofpiConfig,
   preset: BuildPreset,
+  /** `noofpi generate`: the build is only static files, prerendered pages included */
+  options: { generated?: boolean } = {},
 ): Promise<string> {
   const outDir = path.join(root, OUTPUT_DIR);
   await writeSeoFiles(root, config);
@@ -199,6 +218,17 @@ export async function finishPresetBuild(
       );
       return "deploy with `wrangler deploy -c .output/wrangler.json`";
     case "cloudflare-pages":
+      if (options.generated) {
+        await writeStaticShell(outDir, config);
+        await writeFile(
+          path.join(outDir, "public/_headers"),
+          headersFile(config),
+        );
+        const redirects = redirectsFile(config);
+        if (redirects)
+          await writeFile(path.join(outDir, "public/_redirects"), redirects);
+        return "deploy with `wrangler pages deploy .output/public`";
+      }
       await rm(path.join(outDir, "public/index.html"), { force: true });
       await writeFile(
         path.join(outDir, "public/_routes.json"),
@@ -206,35 +236,23 @@ export async function finishPresetBuild(
       );
       return "deploy with `wrangler pages deploy .output/public`";
     case "github-pages": {
-      // Static hosting has no server to render the shell, so the head defaults are baked in here
-      const index = path.join(outDir, "public/index.html");
-      const html = applyHead(
-        readFileSync(index, "utf-8"),
-        resolveHead(config.head),
-      ).replace(SSR_OUTLET, () => "");
-      await writeFile(index, html);
-      // GitHub Pages serves 404.html for unknown paths, which lets the client router handle deep links
-      await writeFile(path.join(outDir, "public/404.html"), html);
+      await writeStaticShell(outDir, config);
       await writeFile(path.join(outDir, "public/.nojekyll"), "");
       return "publish `.output/public` to GitHub Pages (set `vite.base` to `/<repo>/` for project sites)";
     }
-    case "docker":
+    case "docker-node":
+    case "docker-bun": {
+      const bun = preset === "docker-bun";
       await precompressDir(path.join(outDir, "public"));
       await mkdir(outDir, { recursive: true });
       await writeFile(
         path.join(outDir, "Dockerfile"),
         dockerfile({
-          bun:
-            existsSync(path.join(root, "bun.lock")) ||
-            existsSync(path.join(root, "bun.lockb")),
-          lock: existsSync(
-            path.join(
-              root,
-              existsSync(path.join(root, "bun.lock"))
-                ? "bun.lock"
-                : "package-lock.json",
-            ),
-          ),
+          bun,
+          lock: bun
+            ? existsSync(path.join(root, "bun.lock")) ||
+              existsSync(path.join(root, "bun.lockb"))
+            : existsSync(path.join(root, "package-lock.json")),
           port: config.devServer.port,
           ...config.build.docker,
         }),
@@ -245,6 +263,7 @@ export async function finishPresetBuild(
         DOCKERIGNORE,
       );
       return "build with `docker build -f .output/Dockerfile -t my-app .`";
+    }
     case "bun":
       await precompressDir(path.join(outDir, "public"));
       return "run with `bun .output/server/start.mjs`";

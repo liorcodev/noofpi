@@ -227,27 +227,36 @@ describe("finishPresetBuild cloudflare-worker", () => {
 });
 
 describe("finishPresetBuild docker", () => {
-  it("writes the Dockerfile and its .dockerignore", async () => {
+  const dockerfileOf = async (
+    preset: "docker-node" | "docker-bun",
+    docker?: { image: string },
+  ) => {
     const root = await mkdtemp(path.join(tmpdir(), "noofpi-docker-"));
     try {
       await mkdir(path.join(root, ".output/public"), { recursive: true });
       await finishPresetBuild(
         root,
-        resolveConfig({
-          build: { preset: "docker", docker: { image: "node:24" } },
-        }),
-        "docker",
+        resolveConfig({ build: { preset, docker } }),
+        preset,
       );
-      const file = await readFile(
-        path.join(root, ".output/Dockerfile"),
-        "utf-8",
-      );
-      expect(file).toContain("FROM node:24 AS deps");
       expect(
         existsSync(path.join(root, ".output/Dockerfile.dockerignore")),
       ).toBe(true);
+      return await readFile(path.join(root, ".output/Dockerfile"), "utf-8");
     } finally {
       await rm(root, { recursive: true, force: true });
     }
+  };
+
+  it("writes a Node Dockerfile and its .dockerignore for docker-node", async () => {
+    const file = await dockerfileOf("docker-node", { image: "node:24" });
+    expect(file).toContain("FROM node:24 AS deps");
+    expect(file).toContain('CMD ["node", ".output/server/start.mjs"]');
+  });
+
+  it("writes a Bun Dockerfile for docker-bun without a lockfile", async () => {
+    const file = await dockerfileOf("docker-bun");
+    expect(file).toContain("FROM oven/bun:1 AS deps");
+    expect(file).toContain('CMD ["bun", ".output/server/start.mjs"]');
   });
 });
