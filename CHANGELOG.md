@@ -4,6 +4,12 @@ All notable changes to noofpi are documented here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-04
+
+### Added
+
+- `session.expose` accepts dot paths: `expose: ["session.id", "user.id"]` sends only those nested values to the browser (`useSession().data` is `{ session: { id }, user: { id } }`) and keeps the rest of `session` and `user` on the server. A path that does not exist exposes nothing, and `__proto__`, `constructor` and `prototype` segments are ignored. A plain key (`"user"`) still exposes the whole value.
+
 ## [3.0.0] - 2026-12-01
 
 ### Added

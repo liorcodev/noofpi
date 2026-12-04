@@ -13,7 +13,10 @@ export interface SessionConfig {
    * keeps the cookie smaller to inspect while debugging
    */
   mode?: "encrypted" | "signed";
-  /** Keys of the session data the browser may see through `useSession()` (also in the HTML of server-rendered pages). Everything else stays on the server */
+  /**
+   * Keys of the session data the browser may see through `useSession()` (also in the HTML of server-rendered pages).
+   * Use a dot path (`"user.id"`) to expose only a nested value. Everything else stays on the server
+   */
   expose?: string[];
   /** `sameSite` (default `lax`), `secure` (default: on over https), `domain` and `path` (default `/`) of the cookie */
   cookie?: Pick<CookieOptions, "sameSite" | "secure" | "domain" | "path">;
@@ -46,6 +49,41 @@ export const SESSION_PREVIOUS_SECRETS_ENV = "NOOFPI_SESSION_SECRET_PREVIOUS";
 const DEFAULT_MAX_AGE = 7 * 24 * 60 * 60;
 const MIN_SECRET_LENGTH = 32;
 const COOKIE_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const UNSAFE_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Copies the value at `path` (a key, or dot path into nested objects) from `source` into `target`, keeping its nesting */
+function copyPath(
+  source: SessionData,
+  target: SessionData,
+  path: string,
+): void {
+  if (Object.hasOwn(source, path)) {
+    if (!UNSAFE_SEGMENTS.has(path)) target[path] = source[path];
+    return;
+  }
+  const segments = path.split(".");
+  if (segments.length < 2 || segments.some((s) => UNSAFE_SEGMENTS.has(s)))
+    return;
+  let from: unknown = source;
+  for (const segment of segments) {
+    if (!isPlainObject(from) || !Object.hasOwn(from, segment)) return;
+    from = from[segment];
+  }
+  let to = target;
+  for (const segment of segments.slice(0, -1)) {
+    const next = Object.hasOwn(to, segment) ? to[segment] : undefined;
+    if (isPlainObject(next)) to = next;
+    else {
+      const created: SessionData = {};
+      to[segment] = created;
+      to = created;
+    }
+  }
+  to[segments[segments.length - 1]!] = from;
+}
 
 export function resolveSession(
   input: boolean | SessionConfig | undefined,
@@ -71,7 +109,9 @@ export function resolveSession(
     );
   const expose = config.expose ?? [];
   if (!Array.isArray(expose) || expose.some((key) => typeof key !== "string"))
-    throw new Error("[noofpi] session.expose must be a list of data keys");
+    throw new Error(
+      "[noofpi] session.expose must be a list of data keys or dot paths",
+    );
   const cookie = config.cookie ?? {};
   if (
     cookie.sameSite !== undefined &&
@@ -313,8 +353,7 @@ export async function openSession<
     },
     exposed() {
       const visible: SessionData = {};
-      for (const key of config.expose)
-        if (key in session.data) visible[key] = session.data[key];
+      for (const path of config.expose) copyPath(session.data, visible, path);
       return visible;
     },
   };

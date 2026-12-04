@@ -175,6 +175,44 @@ describe("session cookie", () => {
     );
     expect(handle.exposed()).toEqual({ user: { name: "Ada" } });
   });
+
+  it("exposes only the nested values named by a dot path", async () => {
+    const { handle } = await roundTrip(
+      {
+        config: config({
+          expose: ["session.id", "user.id", "user.missing", "token.x", "a.b.c"],
+        }),
+      },
+      (data) => {
+        data.session = { id: "s1", secret: "x" };
+        data.user = { id: "u1", email: "a@b.c" };
+        data.token = "private";
+      },
+    );
+    expect(handle.exposed()).toEqual({
+      session: { id: "s1" },
+      user: { id: "u1" },
+    });
+  });
+
+  it("ignores prototype-polluting paths", async () => {
+    const { handle } = await roundTrip(
+      {
+        config: config({
+          expose: [
+            "__proto__.polluted",
+            "user.constructor.name",
+            "constructor",
+          ],
+        }),
+      },
+      (data) => {
+        data.user = { id: "u1" };
+      },
+    );
+    expect(handle.exposed()).toEqual({});
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
 });
 
 describe("resolveSessionSecrets", () => {
