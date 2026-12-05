@@ -27,11 +27,16 @@ export interface RouteGuardOptions<T extends SessionData = SessionData> {
   onSession?: (session: T) => void | Promise<void>;
 }
 
-const toList = (value: string | string[] | undefined) =>
-  value === undefined ? [] : Array.isArray(value) ? value : [value];
+// Function declarations, not `const`: `app/middleware/*.ts` is imported while this module is still
+// evaluating (the app entry imports the middleware, which imports `routeGuard` back). Declarations are
+// hoisted, so `routeGuard()` called at the top level of a middleware file still finds them.
+function toList(value: string | string[] | undefined): string[] {
+  return value === undefined ? [] : Array.isArray(value) ? value : [value];
+}
 
-const isPath = (value: string) =>
-  value.startsWith("/") && !value.startsWith("//");
+function isPath(value: string): boolean {
+  return value.startsWith("/") && !value.startsWith("//");
+}
 
 /**
  * A route middleware (`app/middleware/auth.global.ts`) that sends visitors without an allowed session to `redirect`

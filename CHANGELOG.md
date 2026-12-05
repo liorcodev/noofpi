@@ -4,6 +4,12 @@ All notable changes to noofpi are documented here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [3.2.1] - 2026-12-05
+
+### Fixed
+
+- `routeGuard()` called at the top level of `app/middleware/auth.global.ts` threw `TypeError: isPath is not a function`. The middleware files are imported while the runtime module is still evaluating (a circular import), and the guard's helpers were `const` arrow functions that were not initialised yet. They are now hoisted function declarations.
+
 ## [3.2.0] - 2026-12-05
 
 ### Added
