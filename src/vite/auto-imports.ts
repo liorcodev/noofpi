@@ -22,6 +22,7 @@ export const RUNTIME_IMPORTS = [
   "useLoaderData",
   "useMiddleware",
   "defineRouteMiddleware",
+  "routeGuard",
   "defineNoofpiPlugin",
   "navigateTo",
   "useI18n",

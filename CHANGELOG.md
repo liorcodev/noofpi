@@ -4,6 +4,12 @@ All notable changes to noofpi are documented here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-05
+
+### Added
+
+- `routeGuard({ match, exclude, guestOnly, allow, redirect, redirectParam, authenticated, onSession })`, a ready-made route middleware (`app/middleware/auth.global.ts`, auto-imported, also exported from `noofpi/runtime`) and the client-side counterpart of `sessionGuard()`. `sessionGuard()` only sees full page requests; `routeGuard()` also runs on router links and back/forward. Visitors without an allowed session are sent to `redirect` with the page they wanted in `?redirect=`; visitors with one are sent away from `guestOnly` pages (to `?redirect=` when it is a local path, else `authenticated`, default `/`). On the first page load it reads the session the server rendered with (a redirect there becomes a real `302`); on later navigations it calls `useSession().refresh()` first and lets the navigation through if that fails. `onSession(session)` runs each time the guard has read the session: on the first load for any page, on the server too, so state filled from it (`useState("user")`) matches between SSR and hydration, and on every navigation to a page the guard checks.
+
 ## [3.1.0] - 2026-12-04
 
 ### Added

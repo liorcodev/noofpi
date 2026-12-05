@@ -1,0 +1,100 @@
+import { START_LOCATION } from "vue-router";
+import { matchesRoutePattern } from "../route-rules";
+import type { SessionData } from "../session";
+import { defineRouteMiddleware, type RouteMiddleware } from "./middleware";
+import { useSession } from "./session";
+
+export interface RouteGuardOptions<T extends SessionData = SessionData> {
+  /** Path patterns (`/dashboard/**`, `/account`, like `routeRules`) that need a session. Default: every path */
+  match?: string | string[];
+  /** Patterns that stay open although they match */
+  exclude?: string | string[];
+  /** Pages for visitors without a session (`/signin`). Visitors with one are sent to `authenticated` */
+  guestOnly?: string | string[];
+  /** Whether the session may pass. Default: it has data */
+  allow?: (session: T) => boolean | Promise<boolean>;
+  /** Where visitors without a session are sent, with the page they wanted in `?redirect=` */
+  redirect: string;
+  /** Name of that query parameter. Default: `redirect` */
+  redirectParam?: string;
+  /** Where visitors with a session leave a `guestOnly` page for, unless `?redirect=` names a page. Default: `/` */
+  authenticated?: string;
+  /**
+   * Called with the session each time the guard has read it: on the first page load (on the server too, so the
+   * server HTML and the hydrated page agree) and on every navigation to a page the guard checks.
+   * Use it to copy the session into your own state
+   */
+  onSession?: (session: T) => void | Promise<void>;
+}
+
+const toList = (value: string | string[] | undefined) =>
+  value === undefined ? [] : Array.isArray(value) ? value : [value];
+
+const isPath = (value: string) =>
+  value.startsWith("/") && !value.startsWith("//");
+
+/**
+ * A route middleware (`app/middleware/auth.global.ts`) that sends visitors without an allowed session to `redirect`
+ * and, for `guestOnly` pages, visitors with one away. The client-side counterpart of `sessionGuard()`: that one only
+ * sees full page requests, this one also runs on router links and back/forward. On the first page load it reads the
+ * session the server already rendered with; on later navigations it fetches it first (`useSession().refresh()`).
+ * A guard in the browser is only a convenience: protect data on the server too.
+ */
+export function routeGuard<T extends SessionData = SessionData>(
+  options: RouteGuardOptions<T>,
+): RouteMiddleware {
+  if (!isPath(options.redirect))
+    throw new Error(
+      `[noofpi] routeGuard: redirect must be a path starting with "/" (got "${options.redirect}")`,
+    );
+  if (options.authenticated !== undefined && !isPath(options.authenticated))
+    throw new Error(
+      `[noofpi] routeGuard: authenticated must be a path starting with "/" (got "${options.authenticated}")`,
+    );
+  const match = toList(options.match);
+  const exclude = toList(options.exclude);
+  const guestOnly = toList(options.guestOnly);
+  const param = options.redirectParam ?? "redirect";
+  const any = (patterns: string[], path: string) =>
+    patterns.some((pattern) => matchesRoutePattern(pattern, path));
+
+  return defineRouteMiddleware(async (to, from) => {
+    const first = from === START_LOCATION;
+    const isGuestPage = any(guestOnly, to.path);
+    const protectedPage =
+      !isGuestPage &&
+      to.path !== options.redirect &&
+      (!match.length || any(match, to.path)) &&
+      !any(exclude, to.path);
+    // The first load has the session already, so it is read for `onSession` on any page
+    if (!first && !protectedPage && !isGuestPage) return;
+
+    const session = useSession<T>();
+    // A page the server did not render has no session yet: ask for it
+    const unloaded =
+      first &&
+      typeof window !== "undefined" &&
+      Object.keys(session.data.value).length === 0;
+    if (!first || unloaded) {
+      try {
+        await session.refresh();
+      } catch {
+        return;
+      }
+    }
+    const current = session.data.value as T;
+    await options.onSession?.(current);
+
+    const signedIn = options.allow
+      ? await options.allow(current)
+      : Object.keys(current).length > 0;
+    if (protectedPage && !signedIn)
+      return { path: options.redirect, query: { [param]: to.fullPath } };
+    if (isGuestPage && signedIn) {
+      const wanted = to.query[param];
+      return typeof wanted === "string" && isPath(wanted)
+        ? wanted
+        : (options.authenticated ?? "/");
+    }
+  });
+}

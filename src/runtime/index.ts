@@ -58,6 +58,7 @@ export {
   useMiddleware,
   type RouteMiddleware,
 } from "./middleware";
+export { routeGuard, type RouteGuardOptions } from "./route-guard";
 export {
   defineNoofpiPlugin,
   type NoofpiPlugin,
