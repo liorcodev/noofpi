@@ -34,7 +34,11 @@ import {
   HEAD_KEY,
   type HeadManager,
 } from "./head";
-import { createMiddlewareGuard, createMiddlewareRegistry } from "./middleware";
+import {
+  APP_KEY,
+  createMiddlewareGuard,
+  createMiddlewareRegistry,
+} from "./middleware";
 import { setBrowserRouter } from "./navigate";
 import { runPlugins } from "./plugins";
 import { refreshSession, SESSION_STATE_KEY } from "./session";
@@ -102,7 +106,7 @@ export function createNoofpiApp(ctx: NoofpiAppContext): {
     clients.pending = to.path;
   });
   router.beforeEach(
-    createMiddlewareGuard(createMiddlewareRegistry(routeMiddleware)),
+    createMiddlewareGuard(createMiddlewareRegistry(routeMiddleware), app),
   );
   const settle = () => {
     clients.pending = undefined;
@@ -118,6 +122,7 @@ export function createNoofpiApp(ctx: NoofpiAppContext): {
       : createBrowserCookieJar());
   app.provide(COOKIES_KEY, cookies);
   app.provide(DOOFPI_KEY, clients);
+  app.provide(APP_KEY, app);
   const payload: NoofpiPayloadState = ctx.server
     ? { server: true, data: {}, errors: {} }
     : {

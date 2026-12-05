@@ -1,7 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
-import { defineComponent, h, ref } from "vue";
+import {
+  createApp,
+  defineComponent,
+  h,
+  hasInjectionContext,
+  inject,
+  ref,
+  type App,
+  type InjectionKey,
+} from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 import {
+  APP_KEY,
   createMiddlewareGuard,
   createMiddlewareRegistry,
 } from "../src/runtime/middleware";
@@ -24,6 +34,7 @@ const setup = (
   options: Partial<RouteGuardOptions>,
   current: Record<string, unknown>,
   fetched: Record<string, unknown> = current,
+  app?: App,
 ) => {
   store.data = ref(current);
   store.refresh = vi.fn(async () => {
@@ -50,6 +61,7 @@ const setup = (
   router.beforeEach(
     createMiddlewareGuard(
       createMiddlewareRegistry({ "/app/middleware/auth.global.ts": guard }),
+      app,
     ),
   );
   return router;
@@ -129,6 +141,88 @@ describe("routeGuard", () => {
     });
     await router.push("/dashboard");
     expect(router.currentRoute.value.path).toBe("/dashboard");
+  });
+
+  it("keeps the app context in onSession after the session was fetched", async () => {
+    const TEST_KEY = Symbol("test") as InjectionKey<string>;
+    const app = createApp(Page);
+    app.provide(TEST_KEY, "client");
+    app.provide(APP_KEY, app);
+    let seen: string | null | undefined;
+    const onSession = vi.fn(() => {
+      seen = hasInjectionContext() ? inject(TEST_KEY, null) : null;
+    });
+    const router = setup({ onSession }, {}, user, app);
+    await router.push("/");
+    await router.push("/dashboard");
+    expect(onSession).toHaveBeenCalledTimes(2);
+    expect(seen).toBe("client");
+  });
+
+  it("fetches the session on the first load in the browser when the page was not rendered with it", async () => {
+    vi.stubGlobal("window", {});
+    try {
+      const router = setup({}, {}, user);
+      await router.push("/dashboard");
+      expect(store.refresh).toHaveBeenCalledTimes(1);
+      expect(router.currentRoute.value.path).toBe("/dashboard");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("hands onSession and allow the session that was just fetched", async () => {
+    const onSession = vi.fn();
+    const allow = vi.fn(async () => true);
+    const router = setup({ onSession, allow }, {}, user);
+    await router.push("/");
+    await router.push("/dashboard");
+    expect(onSession).toHaveBeenLastCalledWith(user);
+    expect(allow).toHaveBeenCalledWith(user);
+  });
+
+  it("keeps the app context in allow and in a middleware that follows an async one", async () => {
+    const TEST_KEY = Symbol("test") as InjectionKey<string>;
+    const app = createApp(Page);
+    app.provide(TEST_KEY, "client");
+    app.provide(APP_KEY, app);
+    const seen: Array<string | null> = [];
+    const read = () => (hasInjectionContext() ? inject(TEST_KEY, null) : null);
+    store.data = ref({});
+    store.refresh = vi.fn(async () => {
+      store.data.value = user;
+    });
+    const guard = routeGuard({
+      redirect: "/signin",
+      allow: async () => {
+        seen.push(read());
+        return true;
+      },
+    });
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: createRoutes(
+        { "/app/pages/index.vue": (async () => Page) as any },
+        {},
+        {},
+      ),
+    });
+    router.beforeEach(
+      createMiddlewareGuard(
+        createMiddlewareRegistry({
+          "/app/middleware/a.global.ts": async () => {
+            await Promise.resolve();
+          },
+          "/app/middleware/b.global.ts": () => {
+            seen.push(read());
+          },
+          "/app/middleware/c.global.ts": guard,
+        }),
+        app,
+      ),
+    );
+    await router.push("/");
+    expect(seen).toEqual(["client", "client"]);
   });
 
   it("rejects a redirect that is not a local path", () => {

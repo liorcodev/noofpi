@@ -1,7 +1,12 @@
+import { hasInjectionContext, inject } from "vue";
 import { START_LOCATION } from "vue-router";
 import { matchesRoutePattern } from "../route-rules";
 import type { SessionData } from "../session";
-import { defineRouteMiddleware, type RouteMiddleware } from "./middleware";
+import {
+  APP_KEY,
+  defineRouteMiddleware,
+  type RouteMiddleware,
+} from "./middleware";
 import { useSession } from "./session";
 
 export interface RouteGuardOptions<T extends SessionData = SessionData> {
@@ -74,6 +79,10 @@ export function routeGuard<T extends SessionData = SessionData>(
     // The first load has the session already, so it is read for `onSession` on any page
     if (!first && !protectedPage && !isGuestPage) return;
 
+    // The context is gone after the first `await`; the callbacks get it back so they can use composables
+    const app = hasInjectionContext() ? inject(APP_KEY, null) : null;
+    const inApp = <R>(fn: () => R): R => (app ? app.runWithContext(fn) : fn());
+
     const session = useSession<T>();
     // A page the server did not render has no session yet: ask for it
     const unloaded =
@@ -88,10 +97,10 @@ export function routeGuard<T extends SessionData = SessionData>(
       }
     }
     const current = session.data.value as T;
-    await options.onSession?.(current);
+    await inApp(() => options.onSession?.(current));
 
     const signedIn = options.allow
-      ? await options.allow(current)
+      ? await inApp(() => options.allow!(current))
       : Object.keys(current).length > 0;
     if (protectedPage && !signedIn)
       return { path: options.redirect, query: { [param]: to.fullPath } };

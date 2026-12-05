@@ -1,3 +1,4 @@
+import type { App, InjectionKey } from "vue";
 import {
   useRoute,
   type NavigationGuard,
@@ -18,6 +19,9 @@ export interface MiddlewareRegistry {
   global: RouteMiddleware[];
   named: Record<string, RouteMiddleware>;
 }
+
+/** The app itself, provided so code that resumes after an `await` can run composables again with `app.runWithContext` */
+export const APP_KEY: InjectionKey<App> = Symbol("noofpi:app");
 
 export function defineRouteMiddleware(
   middleware: RouteMiddleware,
@@ -65,9 +69,14 @@ export function normalizeMiddleware(value: unknown): string[] {
     : [];
 }
 
-/** Router guard: global middleware first, then the page's named middleware; the first redirect or abort wins */
+/**
+ * Router guard: global middleware first, then the page's named middleware; the first redirect or abort wins.
+ * With `app`, every middleware starts inside `app.runWithContext`, so composables work in each of them and not only
+ * in the first (the context is lost after an `await`)
+ */
 export function createMiddlewareGuard(
   registry: MiddlewareRegistry,
+  app?: App,
 ): NavigationGuard {
   return async (to, from) => {
     const chain = [...registry.global];
@@ -81,7 +90,9 @@ export function createMiddlewareGuard(
       chain.push(middleware);
     }
     for (const middleware of chain) {
-      const result = await middleware(to, from);
+      const result = await (app
+        ? app.runWithContext(() => middleware(to, from))
+        : middleware(to, from));
       if (result !== undefined && result !== true) return result;
     }
   };

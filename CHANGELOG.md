@@ -4,6 +4,12 @@ All notable changes to noofpi are documented here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [3.2.2] - 2026-12-05
+
+### Fixed
+
+- `useDoofpi()`, `useCookies()` and other composables threw `must be called inside setup() or app.runWithContext()` inside `routeGuard()`'s `onSession` (and `allow`) after the guard had fetched the session, because Vue's app context does not survive an `await`. The guard now runs both callbacks inside `app.runWithContext`, and the middleware chain starts every middleware inside it, so composables also work in a middleware that follows an async one.
+
 ## [3.2.1] - 2026-12-05
 
 ### Fixed
