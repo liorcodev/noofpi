@@ -3,6 +3,7 @@ import {
   h,
   hasInjectionContext,
   inject,
+  Suspense,
   type App,
   type Component,
   type InjectionKey,
@@ -77,14 +78,20 @@ export async function clearError(
 /** Renders `app/error.vue` instead of the app while an error is active */
 export function createRootComponent(
   Root: Component,
-  ErrorPage: Component,
+  ErrorPage?: Component,
 ): Component {
   return defineComponent({
     name: "NoofpiRoot",
     setup() {
       const error = useError();
+      // The `<Suspense>` lets `app.vue`, layouts and pages use a top-level `await` in `<script setup>`
       return () =>
-        error.value ? h(ErrorPage, { error: error.value }) : h(Root);
+        h(Suspense, null, {
+          default: () =>
+            ErrorPage && error.value
+              ? h(ErrorPage, { error: error.value })
+              : h(Root),
+        });
     },
   });
 }

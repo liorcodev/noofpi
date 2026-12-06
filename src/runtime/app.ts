@@ -42,6 +42,8 @@ import {
 import { setBrowserRouter } from "./navigate";
 import { runPlugins } from "./plugins";
 import { refreshSession, SESSION_STATE_KEY } from "./session";
+import { SESSION_PATH } from "../server/types";
+import { clearRedirectTarget } from "../session-clear";
 import { seedState, setBrowserState, stateOf } from "./state";
 import type { SessionData } from "../session";
 import { addEntries, createRequestLog, type RequestLog } from "./inspector";
@@ -85,7 +87,7 @@ export function createNoofpiApp(ctx: NoofpiAppContext): {
     ctx.server ||
     isServerRendered(config.ssr, config.routeRules, location.pathname);
   const app = (hydrate ? createSSRApp : createApp)(
-    ErrorPage ? createRootComponent(AppRoot, ErrorPage) : AppRoot,
+    createRootComponent(AppRoot, ErrorPage ?? undefined),
   );
   const router = createRouter({
     history: ctx.server
@@ -97,11 +99,37 @@ export function createNoofpiApp(ctx: NoofpiAppContext): {
     import.meta.env.DEV && publicConfig.devtools
       ? createRequestLog()
       : undefined;
-  const clients = createDoofpiClients(config.doofpi, config.routeRules, {
-    ...ctx,
-    origin: ctx.origin ?? window.location.origin,
-    log,
-  });
+  const clearOn = publicConfig.clearOn;
+  const clients = createDoofpiClients(
+    { ...config.doofpi, clearOn },
+    config.routeRules,
+    {
+      ...ctx,
+      origin: ctx.origin ?? window.location.origin,
+      log,
+      // The browser ends the session: its cookie is `HttpOnly`, so unless the server already did it, it is asked to
+      clearSession:
+        ctx.clearSession ??
+        (ctx.server
+          ? undefined
+          : async (viaServer: boolean) => {
+              if (!viaServer)
+                await fetch(SESSION_PATH, {
+                  method: "POST",
+                  credentials: "same-origin",
+                });
+              stateOf(payload, SESSION_STATE_KEY).value = {};
+              const current = router.currentRoute.value;
+              const leaveTo = clearRedirectTarget(clearOn, {
+                pathname: current.path,
+                search: current.fullPath
+                  .slice(current.path.length)
+                  .replace(/#.*$/, ""),
+              });
+              if (leaveTo) void router.push(leaveTo);
+            }),
+    },
+  );
   router.beforeEach((to) => {
     clients.pending = to.path;
   });

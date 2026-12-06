@@ -1,5 +1,5 @@
 import { hasInjectionContext, inject } from "vue";
-import { START_LOCATION } from "vue-router";
+import { START_LOCATION, type RouteLocationNormalized } from "vue-router";
 import { matchesRoutePattern } from "../route-rules";
 import type { SessionData } from "../session";
 import {
@@ -25,11 +25,24 @@ export interface RouteGuardOptions<T extends SessionData = SessionData> {
   /** Where visitors with a session leave a `guestOnly` page for, unless `?redirect=` names a page. Default: `/` */
   authenticated?: string;
   /**
-   * Called with the session each time the guard has read it: on the first page load (on the server too, so the
+   * Called each time the guard has read the session: on the first page load (on the server too, so the
    * server HTML and the hydrated page agree) and on every navigation to a page the guard checks.
-   * Use it to copy the session into your own state
+   * Use it to copy the session into your own state. `redirect(path)` sends the visitor to a local path instead
+   * (a real `302` on the first load); it takes precedence over `allow`, `redirect` and `guestOnly`
    */
-  onSession?: (session: T) => void | Promise<void>;
+  onSession?: (context: RouteGuardSessionContext<T>) => void | Promise<void>;
+}
+
+export interface RouteGuardSessionContext<T extends SessionData = SessionData> {
+  session: T;
+  /** Ends the navigation and sends the visitor to `path`, which must start with `/` */
+  redirect: (path: string) => void;
+  /** The page being navigated to */
+  to: RouteLocationNormalized;
+  /** The page being left. On the first load it is the router's start location, so check `first` */
+  from: RouteLocationNormalized;
+  /** `true` on the first page load (server render and hydration), `false` on later navigations */
+  first: boolean;
 }
 
 // Function declarations, not `const`: `app/middleware/*.ts` is imported while this module is still
@@ -97,7 +110,24 @@ export function routeGuard<T extends SessionData = SessionData>(
       }
     }
     const current = session.data.value as T;
-    await inApp(() => options.onSession?.(current));
+    let target: string | undefined;
+    const redirectTo = (path: string) => {
+      if (!isPath(path))
+        throw new Error(
+          `[noofpi] routeGuard: onSession redirect must be a path starting with "/" (got "${path}")`,
+        );
+      target = path;
+    };
+    await inApp(() =>
+      options.onSession?.({
+        session: current,
+        redirect: redirectTo,
+        to,
+        from,
+        first,
+      }),
+    );
+    if (target !== undefined) return target;
 
     const signedIn = options.allow
       ? await inApp(() => options.allow!(current))

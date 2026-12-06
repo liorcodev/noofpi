@@ -2,7 +2,24 @@
 
 All notable changes to noofpi are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+
+## [4.0.0] - 2026-12-06
+
+### Changed
+
+- `routeGuard()`'s `onSession` now receives one object, `({ session, to, from, first, redirect })`, instead of the session alone. Change `onSession: (session) => ...` to `onSession: ({ session }) => ...`.
+
+### Added
+
+- `session.clearOn`: ends the session when a doofpi call answers with one of the listed statuses (default `[401]`), whatever the fetch mode, so a rejected token no longer leaves a session that still looks signed in. `exclude` lists endpoints that never end it (`["auth.signIn"]`; a group name covers its endpoints). `redirect` (`"/signin"`) sends the visitor there, with the page they were on in `?redirect=`, once the session has ended: a real `302` while a page renders, a navigation in the browser; the redirect page itself is never redirected away from. `pfetch` and `lfetch` are handled by the server, also for calls made while rendering (not for a page that is already streaming); `dfetch` and `sfetch` report the response to the server with a `POST /_noofpi/session`, which only works when `clearOn` is set. Exports the `ClearOnConfig` type.
+- `session.setMaxAge(seconds)`: makes one session expire `seconds` from now (e.g. with the token's lifetime) instead of `session.maxAge`. Later saves keep that expiry instead of renewing it, until `clear()`.
+- `to`, `from` and `first` in `routeGuard()`'s `onSession` context: the page being navigated to, the page being left (the router's start location on the first load) and whether this is the first page load.
+- `redirect(path)` in the same context ends the navigation and sends the visitor to a local path (a real `302` on the first page load). It takes precedence over `allow`, `redirect` and `guestOnly`, and throws if `path` does not start with a single `/`. Also exports the `RouteGuardSessionContext` type.
+
+### Fixed
+
+- A layout, page or `app.vue` with a top-level `await` in `<script setup>` (an async component) never rendered in the browser: there was no `<Suspense>` boundary, so Vue showed an empty placeholder and hydration of the server HTML stalled. The root component now renders the app inside a `<Suspense>`.
+- With `session` on, a rendered page had no `Cache-Control`, so after a full page load the browser could show a stored copy of it (with the old session inside) on back/forward without asking the server, and `routeGuard()` and `sessionGuard()` never ran. Pages rendered with `session` on now send `Cache-Control: private, no-store` unless a route rule sets its own.
 
 ## [3.2.2] - 2026-12-05
 

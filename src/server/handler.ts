@@ -37,6 +37,7 @@ import {
 import { bindRequestCookies } from "./cookies";
 import { proxyRequest } from "./proxy";
 import { bindRequestSession } from "./session";
+import { clearRedirectTarget, endsSession } from "../session-clear";
 import {
   isStreamResult,
   PROXY_PREFIX,
@@ -132,17 +133,48 @@ export function createHandler(options: HandlerOptions): Handler {
       renderer &&
       isServerRendered(mod.config.ssr, mod.config.routeRules, url.pathname)
     ) {
+      let sessionEnded = false;
+      const endSession = () => {
+        scope.session?.session.clear();
+        sessionEnded = true;
+      };
       const context: RenderContext = {
         origin: url.origin,
         cookie: request.headers.get("cookie") ?? undefined,
         cookies,
         acceptLanguage: request.headers.get("accept-language") ?? undefined,
         session: scope.session?.exposed(),
-        fetch: (input, init) =>
-          handler(new Request(input, init), env, scope.ctx),
+        fetch: async (input, init) => {
+          const inner = new Request(input, init);
+          const response = await handler(inner, env, scope.ctx);
+          // This render has its own session, which the inner request (a copy of the cookie) cannot reach
+          if (
+            scope.session &&
+            endsSession(
+              mod.config.session?.clearOn,
+              response.status,
+              new URL(inner.url).pathname,
+              mod.config.doofpi.root,
+            )
+          )
+            endSession();
+          return response;
+        },
+        clearSession: endSession,
       };
       const target = url.pathname + url.search;
       const result = await renderer(target, context);
+      const leaveTo = sessionEnded
+        ? clearRedirectTarget(mod.config.session?.clearOn, url)
+        : undefined;
+      if (leaveTo) {
+        // The visitor's session ended while rendering: send them away instead of the page that failed or is unauthorized
+        if (isStreamResult(result)) await result.body.cancel().catch(() => {});
+        return new Response(null, {
+          status: 302,
+          headers: { Location: leaveTo },
+        });
+      }
       if (isStreamResult(result)) {
         stream = result;
         head = result.head;
@@ -337,21 +369,49 @@ export function createHandler(options: HandlerOptions): Handler {
       });
     }
 
+    /** Ends the visitor's session when the doofpi API answered with a status `session.clearOn` lists */
+    const watchStatus = (response: Response) => {
+      if (
+        scope.session &&
+        endsSession(
+          mod.config.session?.clearOn,
+          response.status,
+          url.pathname,
+          doofpi.root,
+        )
+      )
+        scope.session.session.clear();
+      return response;
+    };
+
     if (isProxy) {
-      return await proxyRequest(request, {
-        base: doofpi.url!,
-        root: doofpi.root,
-        hook: mod.proxyHook,
-        omitCookie: mod.config.session?.name,
-      });
+      return watchStatus(
+        await proxyRequest(request, {
+          base: doofpi.url!,
+          root: doofpi.root,
+          hook: mod.proxyHook,
+          omitCookie: mod.config.session?.name,
+        }),
+      );
     }
 
     if (isApi) {
-      return await mod.doofpi!.fetch(request, env);
+      return watchStatus(await mod.doofpi!.fetch(request, env));
     }
 
-    // What the browser's `useSession()` reads when it did not get the session with the page
+    // What the browser's `useSession().refresh()` reads, and where its doofpi calls end the session (`session.clearOn`)
     if (scope.session && url.pathname === SESSION_PATH) {
+      if (
+        request.method === "POST" &&
+        mod.config.session?.clearOn &&
+        !(security?.csrf && isCrossSiteWrite(request, url, security.csrf))
+      ) {
+        scope.session.session.clear();
+        return new Response(null, {
+          status: 204,
+          headers: { "Cache-Control": "no-store" },
+        });
+      }
       if (request.method !== "GET" && request.method !== "HEAD")
         return new Response("Method Not Allowed", { status: 405 });
       return new Response(
@@ -408,7 +468,12 @@ export function createHandler(options: HandlerOptions): Handler {
       rendered &&
       (rule.stream ?? mod.config.streaming ?? false) &&
       !isBot(request.headers.get("user-agent"));
-    return renderPage(scope, streaming);
+    const response = await renderPage(scope, streaming);
+    // The page carries the visitor's session (or the lack of it). Without this the browser may show a stored copy on
+    // back/forward, with the old session in it, and never ask the server again
+    if (scope.session && !response.headers.has("cache-control"))
+      response.headers.set("Cache-Control", "private, no-store");
+    return response;
   };
 
   const handler: Handler = async (incoming, env, ctx) => {

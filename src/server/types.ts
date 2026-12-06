@@ -39,6 +39,8 @@ export interface RenderContext {
   session?: SessionData;
   /** In-process fetch into the noofpi server (used for `lfetch` / `pfetch` during SSR) */
   fetch: ClientFetch;
+  /** Ends the request's session (for `dfetch` / `sfetch` calls the server makes itself while rendering) */
+  clearSession?: () => void;
 }
 
 export interface RenderResult {

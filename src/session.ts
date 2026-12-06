@@ -1,13 +1,24 @@
 import type { CookieJar, CookieOptions } from "./cookies";
 import { importOptional } from "./optional";
+import {
+  resolveClearOn,
+  type ClearOnConfig,
+  type ResolvedClearOn,
+} from "./session-clear";
 
 export type SessionData = Record<string, unknown>;
 
 export interface SessionConfig {
   /** Name of the session cookie. Default: `noofpi_session` */
   name?: string;
-  /** Lifetime in seconds, renewed each time the session is saved. Default: 7 days */
+  /** Lifetime in seconds, renewed each time the session is saved. Default: 7 days. `session.setMaxAge()` overrides it for one session */
   maxAge?: number;
+  /**
+   * End the session when a doofpi call answers with one of these statuses (default `[401]`), whatever the fetch mode,
+   * so a rejected token does not leave a session behind that still looks signed in. `true` is the default; leave it
+   * out to keep the session. `exclude` lists endpoints that never end it, e.g. `["auth.signIn"]`
+   */
+  clearOn?: boolean | ClearOnConfig;
   /**
    * `"encrypted"` (default): the browser cannot read the session. `"signed"`: it can read it but not change it, which
    * keeps the cookie smaller to inspect while debugging
@@ -25,6 +36,7 @@ export interface SessionConfig {
 export interface ResolvedSession {
   name: string;
   maxAge: number;
+  clearOn: ResolvedClearOn | undefined;
   mode: "encrypted" | "signed";
   expose: string[];
   cookie: Pick<CookieOptions, "sameSite" | "secure" | "domain" | "path">;
@@ -36,6 +48,11 @@ export interface Session<T extends SessionData = SessionData> {
   data: T;
   /** Merges `patch` into the data */
   update(patch: Partial<T>): void;
+  /**
+   * Makes this session expire `seconds` from now (e.g. with the token's lifetime), instead of `session.maxAge`.
+   * Later saves keep that expiry instead of renewing it, until `clear()`
+   */
+  setMaxAge(seconds: number): void;
   /** Ends the session: its data is dropped and the cookie removed */
   clear(): void;
   /** `true` while the session has no data */
@@ -123,6 +140,7 @@ export function resolveSession(
   return {
     name,
     maxAge,
+    clearOn: resolveClearOn(config.clearOn),
     mode,
     expose,
     cookie: {
@@ -226,6 +244,8 @@ interface Envelope {
   d: SessionData;
   /** Expiry, in ms since the epoch */
   e: number;
+  /** `true` when `e` was set with `setMaxAge()` and later saves must keep it */
+  x?: boolean;
 }
 
 const isEnvelope = (value: unknown): value is Envelope =>
@@ -302,9 +322,15 @@ export async function openSession<
   const now = options.now ?? Date.now();
   const raw = cookies.get(config.name);
   let data: SessionData = {};
+  // Set with `setMaxAge()`, now or by an earlier request: the session then expires at that time and saving does not renew it
+  let fixedExpiry: number | undefined;
+  let expiryChanged = false;
   if (raw) {
     const envelope = await unseal(raw, config.mode, secrets);
-    if (envelope && envelope.e > now) data = envelope.d;
+    if (envelope && envelope.e > now) {
+      data = envelope.d;
+      if (envelope.x) fixedExpiry = envelope.e;
+    }
   }
   const initial = JSON.stringify(data);
   let cleared = false;
@@ -314,8 +340,18 @@ export async function openSession<
     update(patch) {
       Object.assign(session.data, patch);
     },
+    setMaxAge(seconds) {
+      if (!Number.isFinite(seconds) || seconds <= 0)
+        throw new Error(
+          `[noofpi] session.setMaxAge() needs a positive number of seconds (got ${String(seconds)})`,
+        );
+      fixedExpiry = now + Math.ceil(seconds) * 1000;
+      expiryChanged = true;
+    },
     clear() {
       cleared = true;
+      fixedExpiry = undefined;
+      expiryChanged = false;
       session.data = {} as T;
     },
     get isEmpty() {
@@ -332,7 +368,7 @@ export async function openSession<
     session,
     async commit() {
       const changed = JSON.stringify(session.data) !== initial;
-      if (!changed && !cleared) return;
+      if (!changed && !cleared && !expiryChanged) return;
       if (session.isEmpty) {
         if (raw !== undefined)
           cookies.remove(config.name, {
@@ -341,15 +377,19 @@ export async function openSession<
           });
         return;
       }
+      const expires =
+        fixedExpiry === undefined ? now + config.maxAge * 1000 : fixedExpiry;
+      const maxAge = Math.max(1, Math.ceil((expires - now) / 1000));
       const value = await seal(
-        { d: session.data, e: now + config.maxAge * 1000 },
+        {
+          d: session.data,
+          e: expires,
+          ...(fixedExpiry === undefined ? {} : { x: true }),
+        },
         config.mode,
         secrets[0]!,
       );
-      cookies.set(config.name, value, {
-        ...cookieOptions,
-        maxAge: config.maxAge,
-      });
+      cookies.set(config.name, value, { ...cookieOptions, maxAge });
     },
     exposed() {
       const visible: SessionData = {};

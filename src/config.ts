@@ -32,6 +32,7 @@ import {
 } from "./security";
 import { resolveSeo, type ResolvedSeo, type SeoConfig } from "./seo";
 import type { ServerConfig } from "./server/types";
+import type { ResolvedClearOn } from "./session-clear";
 import {
   resolveSession,
   type ResolvedSession,
@@ -132,6 +133,8 @@ export interface PublicNoofpiConfig {
   doofpi: { fetch: FetchMode; url: string | undefined; root: string };
   /** Whether sessions are on, so a page the server did not render asks for the session */
   session: boolean;
+  /** When a doofpi call ends the session (`session.clearOn`), so the browser's own calls can ask the server to clear it */
+  clearOn?: ResolvedClearOn;
   devtools: boolean;
 }
 
@@ -251,6 +254,7 @@ export function toPublicConfig(
     head: config.head,
     doofpi: { fetch, url: direct ? url : undefined, root },
     session: config.session !== undefined,
+    clearOn: config.session?.clearOn,
     devtools: config.devtools,
   };
 }

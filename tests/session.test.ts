@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createCookieJar } from "../src/cookies";
+import { endsSession, resolveClearOn } from "../src/session-clear";
 import {
   openSession,
   resolveSession,
@@ -165,6 +166,38 @@ describe("session cookie", () => {
     expect(jar.toSetCookieHeaders()[0]).toContain("Max-Age=0");
   });
 
+  it("expires at setMaxAge() and keeps that expiry when it is saved again", async () => {
+    const first = await roundTrip({ now: 1_000_000 }, (data) => {
+      data.a = 1;
+    });
+    const jar = createCookieJar({ cookie: `noofpi_session=${first.value}` });
+    const handle = await openSession({
+      config: config(),
+      cookies: jar,
+      secrets: [SECRET],
+      now: 1_000_000,
+    });
+    handle.session.setMaxAge(60);
+    await handle.commit();
+    const withExpiry = jar.toSetCookieHeaders()[0]!;
+    expect(withExpiry).toContain("Max-Age=60");
+
+    // 20s later a change is saved: the session still ends 60s after it was set, it is not renewed to 7 days
+    const value = decodeURIComponent(
+      withExpiry.split(";")[0]!.split("=").slice(1).join("="),
+    );
+    const later = await roundTrip({ cookie: value, now: 1_020_000 }, (data) => {
+      data.b = 2;
+    });
+    expect(later.header).toContain("Max-Age=40");
+    const expired = await roundTrip(
+      { cookie: later.value, now: 1_060_001 },
+      () => {},
+    );
+    expect(expired.handle.session.isEmpty).toBe(true);
+    expect(() => handle.session.setMaxAge(0)).toThrow("setMaxAge");
+  });
+
   it("only exposes the configured keys", async () => {
     const { handle } = await roundTrip(
       { config: config({ expose: ["user"] }) },
@@ -290,6 +323,7 @@ describe("sessionGuard", () => {
       data,
       isEmpty: Object.keys(data).length === 0,
       update() {},
+      setMaxAge() {},
       clear() {},
     });
     return guard(
@@ -403,6 +437,15 @@ describe("sessions in the handler", () => {
     });
   });
 
+  it("tells the browser not to keep a page rendered with a session", async () => {
+    const { handler } = setup();
+    const cookie = cookieOf(await handler(get("/login"), env));
+    for (const c of [cookie, undefined]) {
+      const page = await handler(get("/", c), env);
+      expect(page.headers.get("cache-control")).toBe("private, no-store");
+    }
+  });
+
   it("fails every request in production when no secret is set", async () => {
     vi.stubEnv("NODE_ENV", "production");
     const onError = vi.fn();
@@ -420,6 +463,153 @@ describe("sessions in the handler", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe("session.clearOn", () => {
+  const clearOn = resolveClearOn({ exclude: ["auth.signIn", "public"] });
+
+  it("is off unless set, defaults to 401 and validates its options", () => {
+    expect(resolveClearOn(undefined)).toBeUndefined();
+    expect(resolveClearOn(true)).toEqual({ status: [401], exclude: [] });
+    expect(() => resolveClearOn({ status: [200] })).toThrow("clearOn.status");
+    expect(() => resolveClearOn({ exclude: [1 as never] })).toThrow(
+      "clearOn.exclude",
+    );
+    expect(() => resolveClearOn({ redirect: "//evil.com" })).toThrow(
+      "clearOn.redirect",
+    );
+  });
+
+  it("matches the status and the endpoint, also behind the proxy prefix", () => {
+    const ends = (status: number, path: string) =>
+      endsSession(clearOn, status, path, "/doofpi");
+    expect(ends(401, "/doofpi.me.getMe")).toBe(true);
+    expect(ends(401, "/_noofpi/proxy/doofpi.me.getMe")).toBe(true);
+    expect(ends(401, "/doofpi/me/getMe")).toBe(true);
+    expect(ends(403, "/doofpi.me.getMe")).toBe(false);
+    expect(ends(401, "/doofpi.auth.signIn")).toBe(false);
+    expect(ends(401, "/doofpi.public.a.b")).toBe(false);
+    expect(ends(401, "/doofpi.publicity.x")).toBe(true);
+    expect(ends(401, "/other.me.getMe")).toBe(false);
+    expect(ends(401, "/doofpix.me")).toBe(false);
+  });
+
+  describe("in the handler", () => {
+    const template = `<html><head></head><body><div id="app">${SSR_OUTLET}</div></body></html>`;
+    const env = { NOOFPI_SESSION_SECRET: SECRET };
+    const setup = (clear: boolean | undefined = true) => {
+      const mod: ServerModule = {
+        config: {
+          ssr: true,
+          doofpi: { fetch: "lfetch", url: undefined, root: "/doofpi" },
+          session: config(
+            clear
+              ? { clearOn: { exclude: ["auth.signIn"] } }
+              : { expose: ["user"] },
+          ),
+        },
+        middleware: [
+          async ({ request, url }, next) => {
+            if (url.pathname === "/login") {
+              getSession(request).update({ user: "ada" });
+              return new Response("ok");
+            }
+            return next();
+          },
+        ],
+        doofpi: {
+          fetch: async () => new Response("no", { status: 401 }),
+        },
+      };
+      return createHandler({
+        load: async () => mod,
+        getTemplate: async () => template,
+      });
+    };
+    const request = (path: string, cookie: string, method = "GET") =>
+      new Request("http://localhost" + path, { method, headers: { cookie } });
+    const login = async (handler: ReturnType<typeof setup>) =>
+      (await handler(new Request("http://localhost/login"), env)).headers
+        .getSetCookie()[0]!
+        .split(";")[0]!;
+
+    it("removes the session cookie when the API answers 401", async () => {
+      const handler = setup();
+      const cookie = await login(handler);
+      const response = await handler(request("/doofpi.me.getMe", cookie), env);
+      expect(response.status).toBe(401);
+      expect(response.headers.getSetCookie()[0]).toContain("Max-Age=0");
+    });
+
+    it("keeps the session for an excluded endpoint, and when clearOn is off", async () => {
+      const handler = setup();
+      const cookie = await login(handler);
+      const signIn = await handler(request("/doofpi.auth.signIn", cookie), env);
+      expect(signIn.headers.getSetCookie()).toEqual([]);
+
+      const off = setup(false);
+      const offCookie = await login(off);
+      const response = await off(request("/doofpi.me.getMe", offCookie), env);
+      expect(response.headers.getSetCookie()).toEqual([]);
+    });
+
+    it("sends the visitor to clearOn.redirect when a call made while rendering ends the session", async () => {
+      const mod: ServerModule = {
+        config: {
+          ssr: true,
+          doofpi: { fetch: "lfetch", url: undefined, root: "/doofpi" },
+          session: config({ clearOn: { redirect: "/signin" } }),
+        },
+        middleware: [
+          async ({ request, url }, next) => {
+            if (url.pathname === "/login") {
+              getSession(request).update({ user: "ada" });
+              return new Response("ok");
+            }
+            return next();
+          },
+        ],
+        doofpi: { fetch: async () => new Response("no", { status: 401 }) },
+        render: async (url, ctx) => {
+          if (url !== "/signin")
+            await ctx.fetch("http://localhost/doofpi.me.getMe");
+          // The failed call made the page render as the error page
+          return { html: "error", status: 500 };
+        },
+      };
+      const handler = createHandler({
+        load: async () => mod,
+        getTemplate: async () => template,
+      });
+      const cookie = await login(handler);
+
+      const page = await handler(request("/dashboard?tab=1", cookie), env);
+      expect(page.status).toBe(302);
+      expect(page.headers.get("location")).toBe(
+        "/signin?redirect=%2Fdashboard%3Ftab%3D1",
+      );
+      expect(page.headers.getSetCookie()[0]).toContain("Max-Age=0");
+      // The redirect page itself is never redirected away from
+      expect((await handler(request("/signin", cookie), env)).status).toBe(500);
+    });
+
+    it("clears the session on a POST to /_noofpi/session only when clearOn is on", async () => {
+      const handler = setup();
+      const cookie = await login(handler);
+      const cleared = await handler(
+        request("/_noofpi/session", cookie, "POST"),
+        env,
+      );
+      expect(cleared.status).toBe(204);
+      expect(cleared.headers.getSetCookie()[0]).toContain("Max-Age=0");
+
+      const off = setup(false);
+      const offCookie = await login(off);
+      expect(
+        (await off(request("/_noofpi/session", offCookie, "POST"), env)).status,
+      ).toBe(405);
+    });
   });
 });
 

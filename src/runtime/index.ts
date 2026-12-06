@@ -5,6 +5,7 @@ export { useCookie, useCookies } from "./cookie";
 export { useSession } from "./session";
 export type { UseSession } from "./session";
 export type { SessionData } from "../session";
+export type { ResolvedClearOn } from "../session-clear";
 export type { UseCookieCodecOptions, UseCookieOptions } from "./cookie";
 export {
   booleanCodec,
@@ -58,7 +59,11 @@ export {
   useMiddleware,
   type RouteMiddleware,
 } from "./middleware";
-export { routeGuard, type RouteGuardOptions } from "./route-guard";
+export {
+  routeGuard,
+  type RouteGuardOptions,
+  type RouteGuardSessionContext,
+} from "./route-guard";
 export {
   defineNoofpiPlugin,
   type NoofpiPlugin,

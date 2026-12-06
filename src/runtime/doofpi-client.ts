@@ -3,6 +3,7 @@ import type Doofpi from "doofpi";
 import { inject, type InjectionKey } from "vue";
 import { routeLocationKey } from "vue-router";
 import { FETCH_MODES, type FetchMode } from "../fetch-mode";
+import { endsSession, type ResolvedClearOn } from "../session-clear";
 import { recordFetch, type RequestLog } from "./inspector";
 import {
   resolveFetchMode,
@@ -125,6 +126,8 @@ export interface DoofpiClientConfig {
   fetch: FetchMode;
   url: string | undefined;
   root: string;
+  /** `session.clearOn`: a `dfetch` / `sfetch` response with one of these statuses ends the session */
+  clearOn?: ResolvedClearOn;
 }
 
 export interface DoofpiClientContext {
@@ -137,6 +140,8 @@ export interface DoofpiClientContext {
   fetch?: ClientFetch;
   /** Dev request inspector: every request of the clients is recorded here */
   log?: RequestLog;
+  /** Ends the visitor's session; called when a response matches `clearOn`. `viaServer`: the server already cleared the cookie with that response */
+  clearSession?: (viaServer: boolean) => void | Promise<void>;
 }
 
 const browserBlocked: ClientFetch = () =>
@@ -200,18 +205,46 @@ export function createDoofpiClient(
         )
       : fetch;
 
+  // The browser reports a response that ends the session. `dfetch` / `sfetch` do not pass through this server, so it
+  // has to be told (`viaServer: false`); `pfetch` / `lfetch` already cleared the cookie with that response. While
+  // rendering, `pfetch` / `lfetch` are seen by the handler itself
+  const watchStatus = (
+    fetch: ClientFetch | undefined,
+    viaServer: boolean,
+  ): ClientFetch | undefined => {
+    const { clearOn } = config;
+    if (!clearOn || !ctx.clearSession || (viaServer && server)) return fetch;
+    return async (input, init) => {
+      const response = await (fetch ?? ((i, o) => globalThis.fetch(i, o)))(
+        input,
+        init,
+      );
+      const href = String(input);
+      if (
+        endsSession(
+          clearOn,
+          response.status,
+          new URL(href, origin).pathname,
+          config.root,
+        )
+      )
+        await ctx.clearSession!(viaServer);
+      return response;
+    };
+  };
+
   switch (config.fetch) {
     case "dfetch":
       return createClient<any>({
         url: config.url!,
         root: config.root,
-        fetch: track(undefined),
+        fetch: watchStatus(track(undefined), false),
       });
     case "sfetch":
       return createClient<any>({
         url: config.url ?? origin,
         root: config.root,
-        fetch: track(server ? undefined : browserBlocked),
+        fetch: watchStatus(track(server ? undefined : browserBlocked), false),
       });
     case "pfetch":
       return createClient<any>({
@@ -219,14 +252,14 @@ export function createDoofpiClient(
         root: PROXY_PREFIX + config.root,
         init: cookie,
         // On the server the proxy is called in-process, so the same proxy hook applies as in the browser
-        fetch: track(server ? ctx.fetch : undefined),
+        fetch: watchStatus(track(server ? ctx.fetch : undefined), true),
       });
     case "lfetch":
       return createClient<any>({
         url: origin,
         root: config.root,
         init: cookie,
-        fetch: track(server ? ctx.fetch : undefined),
+        fetch: watchStatus(track(server ? ctx.fetch : undefined), true),
       });
   }
 }

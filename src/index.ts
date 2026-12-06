@@ -10,6 +10,7 @@ export type { CacheRule, RedirectRule } from "./route-rules";
 export type { CorsOptions } from "./cors";
 export type { PrerenderConfig } from "./prerender";
 export type { SessionConfig, Session, SessionData } from "./session";
+export type { ClearOnConfig } from "./session-clear";
 export type { ImagesConfig, ImageFormat } from "./images";
 export { FONT_PROVIDERS } from "./fonts/types";
 export type {

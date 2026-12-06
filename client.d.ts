@@ -12,6 +12,8 @@ declare module "virtual:noofpi/config" {
     doofpi: DoofpiConfig;
     /** Whether sessions are on */
     session: boolean;
+    /** `session.clearOn`: statuses of a doofpi call that end the session */
+    clearOn?: { status: number[]; exclude: string[]; redirect?: string };
     devtools: boolean;
   }
   export const publicConfig: VirtualConfig;

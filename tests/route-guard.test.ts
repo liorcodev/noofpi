@@ -108,10 +108,23 @@ describe("routeGuard", () => {
     const router = setup({ onSession }, user);
     await router.push("/");
     expect(onSession).toHaveBeenCalledTimes(1);
-    expect(onSession).toHaveBeenLastCalledWith(user);
+    expect(onSession).toHaveBeenLastCalledWith({
+      session: user,
+      redirect: expect.any(Function),
+      to: expect.objectContaining({ path: "/" }),
+      from: expect.anything(),
+      first: true,
+    });
 
     await router.push("/dashboard");
     expect(onSession).toHaveBeenCalledTimes(2);
+    expect(onSession).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        to: expect.objectContaining({ path: "/dashboard" }),
+        from: expect.objectContaining({ path: "/" }),
+        first: false,
+      }),
+    );
 
     await router.push({ path: "/", query: { a: "1" } });
     expect(onSession).toHaveBeenCalledTimes(2);
@@ -177,8 +190,40 @@ describe("routeGuard", () => {
     const router = setup({ onSession, allow }, {}, user);
     await router.push("/");
     await router.push("/dashboard");
-    expect(onSession).toHaveBeenLastCalledWith(user);
+    expect(onSession).toHaveBeenLastCalledWith(
+      expect.objectContaining({ session: user }),
+    );
     expect(allow).toHaveBeenCalledWith(user);
+  });
+
+  it("redirects to the path given to redirect() in onSession, before allow and the guest rules", async () => {
+    const allow = vi.fn(() => true);
+    const router = setup(
+      {
+        allow,
+        onSession: ({ to, redirect }) => {
+          if (to.path !== "/dashboard/settings")
+            redirect("/dashboard/settings");
+        },
+      },
+      user,
+    );
+    await router.push("/dashboard");
+    expect(router.currentRoute.value.path).toBe("/dashboard/settings");
+    expect(allow).toHaveBeenCalledTimes(1);
+
+    await router.push("/signin");
+    expect(router.currentRoute.value.path).toBe("/dashboard/settings");
+  });
+
+  it("rejects an onSession redirect that is not a local path", async () => {
+    const router = setup(
+      { onSession: ({ redirect }) => redirect("//evil.test") },
+      user,
+    );
+    await expect(router.push("/dashboard")).rejects.toThrow(
+      "onSession redirect must be a path",
+    );
   });
 
   it("keeps the app context in allow and in a middleware that follows an async one", async () => {
