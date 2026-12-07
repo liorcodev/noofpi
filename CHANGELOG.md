@@ -2,6 +2,15 @@
 
 All notable changes to noofpi are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.1.0] - 2026-12-07
+
+### Added
+
+- `useDoofpiImage(route, { exists })`: the URL of a doofpi `download` endpoint that serves an image (`useDoofpiImage("users.avatar", { exists: () => user.value.hasAvatar })`), loaded by the browser through the proxy so the session cookie applies. It returns `src`, which is `undefined` while `exists` is falsy (the server renders no image that is going to fail, so an `NAvatar` shows its initials right away), and `refresh()`, which busts the browser cache after the image is replaced. Auto-imported.
+- `safeFetch(fn)`: runs a doofpi call and returns `{ data }` or `{ error }` instead of throwing. The error is always a `DoofpiClientError`: one the API answered with passes through, a lost connection or a timeout becomes `status: 0`, anything else `status: 500`. Auto-imported.
+- `classifyError(error)`: tells whether an error is `"client"` (a `DoofpiClientError`), `"network"` (a `TypeError` or a `TimeoutError`) or `"unknown"`. Exported from `noofpi/runtime` and `noofpi/server`, and auto-imported.
+- `toDoofpiError(error, { messages, fallback })` in `noofpi/server`: turns what a doofpi call to another API threw into the `DoofpiError` to throw from your endpoint. An answer from the API keeps its status (the message comes from `messages` by status, else `fallback`), a lost connection or a timeout is a `503` and anything else a `500`.
+- `DoofpiClients` has the doofpi `root` path of the API.
 
 ## [4.0.0] - 2026-12-06
 

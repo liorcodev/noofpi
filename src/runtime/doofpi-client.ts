@@ -86,6 +86,8 @@ export interface DoofpiClients {
   forPath(pathname: string): DoofpiClient;
   /** The client of an explicit mode; it must be enabled by `doofpi.fetch` or a `routeRules[...].fetch` (`lfetch` always is) */
   forMode(mode: FetchMode): DoofpiClient;
+  /** The doofpi root path of the API (`doofpi.root`) */
+  root: string;
   /** Path of the navigation in progress, so route middleware gets the client of the page it is going to */
   pending?: string;
 }
@@ -166,6 +168,7 @@ export function createDoofpiClients(
     return client;
   };
   return {
+    root: config.root,
     forPath: (pathname) =>
       forMode(resolveFetchMode(config.fetch, rules, pathname)),
     forMode(mode) {

@@ -23,6 +23,12 @@ export type {
 } from "../cookies";
 export { useDoofpi } from "./doofpi-client";
 export { useDoofpiFetch } from "./doofpi-fetch";
+export { useDoofpiImage } from "./doofpi-image";
+export { safeFetch } from "./safe-fetch";
+export type { SafeFetchResult } from "./safe-fetch";
+export { classifyError } from "../classify-error";
+export type { ErrorKind } from "../classify-error";
+export type { DoofpiImage, UseDoofpiImageOptions } from "./doofpi-image";
 export { useDoofpiForm } from "./form";
 export type { DoofpiForm, SubmitResult, UseDoofpiFormOptions } from "./form";
 export {
