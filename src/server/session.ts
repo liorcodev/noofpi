@@ -54,8 +54,10 @@ export interface SessionGuardOptions<
    * looked at, and only for a session that `allow`s. Needs `role`
    */
   roles?: RoleRules;
-  /** Where a browser asking for a page is sent when its role is not enough. Others, and without it, get a `403` */
+  /** Where a browser asking for a page is sent when its role is not enough. Default: `authenticated`. Others, and without either, get a `403` */
   forbidden?: string;
+  /** Where a signed-in browser asking for a page is sent when `forbidden` is not set and its role is not enough, like `routeGuard()`'s */
+  authenticated?: string;
 }
 
 const toList = (value: string | string[] | undefined) =>
@@ -80,6 +82,7 @@ export function sessionGuard<T extends SessionData = RegisteredSession>(
   for (const [name, value] of [
     ["redirect", options.redirect],
     ["forbidden", options.forbidden],
+    ["authenticated", options.authenticated],
   ] as const)
     if (
       value !== undefined &&
@@ -101,10 +104,11 @@ export function sessionGuard<T extends SessionData = RegisteredSession>(
     if (allowed) {
       if (hasRoleFor(rules, url.pathname, options.role?.(session.data)))
         return next();
-      if (options.forbidden && wantsPage(request))
+      const denied = options.forbidden ?? options.authenticated;
+      if (denied && wantsPage(request))
         return new Response(null, {
           status: 302,
-          headers: { Location: options.forbidden },
+          headers: { Location: denied },
         });
       return new Response(JSON.stringify({ message: "Forbidden" }), {
         status: 403,

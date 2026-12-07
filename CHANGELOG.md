@@ -2,6 +2,12 @@
 
 All notable changes to noofpi are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.2.1] - 2026-12-07
+
+### Added
+
+- `authenticated` in `sessionGuard()`: where a page request goes when the session's role is not enough and `forbidden` is not set, like `routeGuard()`'s, so a refresh or a direct visit no longer ends on a `403` JSON page while a client-side navigation is redirected. Without `forbidden` and `authenticated` nothing changes: a `403`.
+
 ## [4.2.0] - 2026-12-07
 
 ### Added

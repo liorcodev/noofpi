@@ -377,6 +377,9 @@ describe("sessionGuard", () => {
   it("refuses an open redirect target", () => {
     expect(() => sessionGuard({ redirect: "//evil.test" })).toThrow("path");
     expect(() => sessionGuard({ forbidden: "//evil.test" })).toThrow("path");
+    expect(() => sessionGuard({ authenticated: "//evil.test" })).toThrow(
+      "path",
+    );
   });
 
   it("keeps a session out of the paths its role does not open", async () => {
@@ -401,20 +404,30 @@ describe("sessionGuard", () => {
     expect((await run(guard, "/app/admin/1", { role: "admin" })).status).toBe(
       200,
     );
-    expect(
-      (await run(guard, "/app/reports", { role: "editor" })).status,
-    ).toBe(200);
+    expect((await run(guard, "/app/reports", { role: "editor" })).status).toBe(
+      200,
+    );
     expect((await run(guard, "/app", { role: "member" })).status).toBe(200);
     // Not signed in: the sign-in redirect, not forbidden
     expect(
       (await run(guard, "/app/admin/1", {}, html)).headers.get("location"),
     ).toBe("/login?redirect=%2Fapp%2Fadmin%2F1");
-    // Without `forbidden` it is a 403 for pages too
+    // Without `forbidden` or `authenticated` it is a 403 for pages too
     const plain = sessionGuard({
       role: (s) => s.role as string,
       roles: { "/a": "admin" },
     });
     expect((await run(plain, "/a", { role: "member" }, html)).status).toBe(403);
+    // `authenticated` is where pages go when `forbidden` is not set
+    const home = sessionGuard({
+      role: (s) => s.role as string,
+      roles: { "/a": "admin" },
+      authenticated: "/app",
+    });
+    const sent = await run(home, "/a", { role: "member" }, html);
+    expect(sent.status).toBe(302);
+    expect(sent.headers.get("location")).toBe("/app");
+    expect((await run(home, "/a", { role: "member" })).status).toBe(403);
   });
 
   it("needs role when roles is set", () => {
