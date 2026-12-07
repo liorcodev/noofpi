@@ -1,12 +1,12 @@
 import type { Ref } from "vue";
-import type { SessionData } from "../session";
+import type { RegisteredExposedSession, SessionData } from "../session";
 import { SESSION_PATH } from "../server/types";
 import { useState } from "./state";
 
 /** Key of the session's browser-visible data in `useState` (so it travels with the page like any state) */
 export const SESSION_STATE_KEY = "noofpi:session";
 
-export interface UseSession<T extends SessionData = SessionData> {
+export interface UseSession<T extends SessionData = RegisteredExposedSession> {
   /**
    * The part of the session the `session.expose` option lists: set by the server while it renders, so SSR and hydration
    * agree. Read-only here; change the session on the server (a doofpi endpoint, a server middleware)
@@ -35,7 +35,7 @@ export async function refreshSession(state: Ref<unknown>): Promise<void> {
  * from `noofpi/server`. Call it inside `setup()`, a route middleware or any code that runs while rendering.
  */
 export function useSession<
-  T extends SessionData = SessionData,
+  T extends SessionData = RegisteredExposedSession,
 >(): UseSession<T> {
   const data = useState<T>(SESSION_STATE_KEY, () => ({}) as T);
   return { data, refresh: () => refreshSession(data) };

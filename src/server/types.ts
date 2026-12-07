@@ -5,7 +5,12 @@ import type { ResolvedSecurity } from "../security";
 import type { ResolvedHead, HeadConfig } from "../head";
 import type { PayloadData } from "../payload";
 import type { RouteRules } from "../route-rules";
-import type { ResolvedSession, Session, SessionData } from "../session";
+import type {
+  RegisteredSession,
+  ResolvedSession,
+  Session,
+  SessionData,
+} from "../session";
 
 export const PROXY_PREFIX = "/_noofpi/proxy";
 /** Where the browser's `useSession().refresh()` reads the exposed session data */
@@ -80,7 +85,7 @@ export type ProxyHook = (ctx: {
   headers: Headers;
   target: URL;
   /** The visitor's session (`undefined` without the `session` option) */
-  session?: Session;
+  session?: Session<RegisteredSession>;
 }) => void | Response | Promise<void | Response>;
 
 export interface DoofpiLike {
@@ -94,7 +99,7 @@ export interface ServerMiddlewareContext {
   /** Read the request's cookies and set / remove cookies on the response (also when you return your own `Response`) */
   cookies: CookieJar;
   /** The visitor's session (`undefined` without the `session` option) */
-  session?: Session;
+  session?: Session<RegisteredSession>;
 }
 
 /**

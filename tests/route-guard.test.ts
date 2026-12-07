@@ -278,4 +278,33 @@ describe("routeGuard", () => {
       routeGuard({ redirect: "/signin", authenticated: "//evil.test" }),
     ).toThrow("authenticated must be a path");
   });
+
+  it("keeps a role out of the pages its roles rule lists, sending it to forbidden", async () => {
+    const options = {
+      role: (s: any) => s.role,
+      roles: { "/dashboard/settings": ["admin"] },
+      forbidden: "/",
+    };
+    const asMember = setup(options, { role: "member" });
+    await asMember.push("/dashboard");
+    expect(asMember.currentRoute.value.path).toBe("/dashboard");
+    await asMember.push("/dashboard/settings");
+    expect(asMember.currentRoute.value.path).toBe("/");
+
+    const asAdmin = setup(options, { role: "admin" });
+    await asAdmin.push("/");
+    await asAdmin.push("/dashboard/settings");
+    expect(asAdmin.currentRoute.value.path).toBe("/dashboard/settings");
+
+    // Without a role in the session (e.g. not in `session.expose`) nothing opens
+    const noRole = setup(options, user);
+    await noRole.push("/dashboard/settings");
+    expect(noRole.currentRoute.value.path).toBe("/");
+  });
+
+  it("needs role when roles is set", () => {
+    expect(() =>
+      routeGuard({ redirect: "/signin", roles: { "/a": "admin" } }),
+    ).toThrow("`roles` needs a `role` function");
+  });
 });

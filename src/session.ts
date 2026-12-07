@@ -1,5 +1,6 @@
 import type { CookieJar, CookieOptions } from "./cookies";
 import { importOptional } from "./optional";
+import type { Register } from "./register";
 import {
   resolveClearOn,
   type ClearOnConfig,
@@ -7,6 +8,20 @@ import {
 } from "./session-clear";
 
 export type SessionData = Record<string, unknown>;
+
+/** The `session` registered through {@link Register}: the server-side session data (`SessionData` when none is) */
+export type RegisteredSession = Register extends {
+  session: infer S extends SessionData;
+}
+  ? S
+  : SessionData;
+
+/** The `exposedSession` registered through {@link Register}: what `session.expose` lets the browser see (default: `session`) */
+export type RegisteredExposedSession = Register extends {
+  exposedSession: infer S extends SessionData;
+}
+  ? S
+  : RegisteredSession;
 
 export interface SessionConfig {
   /** Name of the session cookie. Default: `noofpi_session` */

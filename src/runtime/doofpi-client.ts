@@ -5,6 +5,7 @@ import { routeLocationKey } from "vue-router";
 import { FETCH_MODES, type FetchMode } from "../fetch-mode";
 import { endsSession, type ResolvedClearOn } from "../session-clear";
 import { recordFetch, type RequestLog } from "./inspector";
+import type { Register } from "../register";
 import {
   resolveFetchMode,
   usesFetchMode,
@@ -16,16 +17,7 @@ export const PROXY_PREFIX = "/_noofpi/proxy";
 /** doofpi's `Routes` type is not exported, but it is the constraint of `routes()` */
 export type Routes = Parameters<Doofpi["routes"]>[0];
 
-/**
- * Registers the routes types of the doofpi clients, so they are typed without a generic. Augment it yourself:
- * - `remoteRoutes`: the routes of the remote API, used by `dfetch`, `pfetch` and `sfetch`
- * - `localRoutes`: the routes of `server/doofpi.ts`, used by `lfetch`. Filled in by the `.noofpi/doofpi.d.ts` that
- *   noofpi generates (its `routes` export), so you rarely set it
- * - `routes`: used by every mode that has no `localRoutes` / `remoteRoutes`
- * - `defaultFetch`: the `doofpi.fetch` mode of the config (also filled in by `.noofpi/doofpi.d.ts`). A call without
- *   `{ mode }` is typed for it, so it cannot see `routeRules[...].fetch`: pass `{ mode }` where a page differs
- */
-export interface Register {}
+export type { Register };
 
 /** The `routes` registered through {@link Register}, `any` when there are none */
 export type RegisteredRoutes = Register extends {

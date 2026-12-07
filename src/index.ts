@@ -9,8 +9,15 @@ export type { RouteRule, RouteRules } from "./route-rules";
 export type { CacheRule, RedirectRule } from "./route-rules";
 export type { CorsOptions } from "./cors";
 export type { PrerenderConfig } from "./prerender";
-export type { SessionConfig, Session, SessionData } from "./session";
+export type {
+  SessionConfig,
+  Session,
+  SessionData,
+  RegisteredSession,
+  RegisteredExposedSession,
+} from "./session";
 export type { ClearOnConfig } from "./session-clear";
+export type { RoleRules } from "./session-roles";
 export type { ImagesConfig, ImageFormat } from "./images";
 export { FONT_PROVIDERS } from "./fonts/types";
 export type {

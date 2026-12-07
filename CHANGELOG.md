@@ -2,6 +2,14 @@
 
 All notable changes to noofpi are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.2.0] - 2026-12-07
+
+### Added
+
+- `Register` now also takes `session` and `exposedSession` (`declare module "noofpi/runtime" { interface Register { session: {...}; exposedSession: {...} } }`): `getSession()`, `sessionGuard()`, `routeGuard()`, `useSession()` and the `session` of a server middleware and of the proxy hook use them without a type argument. `session` is the server-side data, `exposedSession` what `session.expose` lets the browser see (default: `session`). Also exports `RegisteredSession` and `RegisteredExposedSession`. Without a declaration nothing changes: the session is `SessionData`.
+- Role-based guards: `role` (`(session) => session.role`), `roles` (`{ "/admin/**": "admin", "/reports/**": ["admin", "editor"] }`) and `forbidden` in `sessionGuard()` and `routeGuard()`. A session that is allowed but whose role no `roles` pattern for the path lists gets a `403` (a redirect to `forbidden` for page requests) from `sessionGuard()`, and is sent to `forbidden` (default `authenticated`, then `/`) by `routeGuard()`. A path that matches several patterns needs a role they all list, and a session without a role opens none; for `routeGuard()` the role has to be in `session.expose`. `roles` without `role` throws. Also exports the `RoleRules` type.
+- `sessionGuard<T>()` is generic, so `allow` and `role` see a typed session.
+
 ## [4.1.0] - 2026-12-07
 
 ### Added
