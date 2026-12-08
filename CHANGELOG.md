@@ -2,6 +2,12 @@
 
 All notable changes to noofpi are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.2.2] - 2026-12-08
+
+### Fixed
+
+- A page below a layout (or `app.vue`) with a top-level `await` in `<script setup>` fetched its `useDoofpiFetch` / `useAsyncData` data again while hydrating and logged a hydration mismatch, because the server payload was cleared as soon as `app.mount()` returned, before the async component had hydrated. It is now cleared once the first render, async components included, has settled.
+
 ## [4.2.1] - 2026-12-07
 
 ### Added

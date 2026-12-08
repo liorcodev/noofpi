@@ -4,9 +4,10 @@ import { createNoofpiApp } from "./app";
 import { listenForPrefetch } from "./prefetch";
 
 export async function mount(): Promise<void> {
-  const { app, router, payload, error, log, loaders, i18n } = createNoofpiApp({
-    server: false,
-  });
+  const { app, router, payload, error, log, loaders, i18n, firstRender } =
+    createNoofpiApp({
+      server: false,
+    });
   // Asked for right away: a failed first navigation settles before the awaits below, and vue-router never settles a later `isReady()`
   const navigated = router.isReady().then(
     () => undefined,
@@ -37,7 +38,9 @@ export async function mount(): Promise<void> {
   if (outcome && !error.value) throw outcome.failure;
   app.mount("#app");
   listenForPrefetch(loaders.prefetch);
-  // The payload only serves the first render; later navigations must fetch fresh data
+  // The payload only serves the first render; later navigations must fetch fresh data.
+  // A layout or page with a top-level `await` hydrates after `mount()` returns, so wait for it to be done
+  await firstRender;
   payload.data = {};
   payload.errors = {};
 }

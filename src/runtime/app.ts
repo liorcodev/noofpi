@@ -80,14 +80,20 @@ export function createNoofpiApp(ctx: NoofpiAppContext): {
   /** `undefined` unless `i18n` is configured */
   i18n: I18n | undefined;
   loaders: Loaders;
+  /** Settles once the first render is done, including the layouts and pages with a top-level `await` in `<script setup>` */
+  firstRender: Promise<void>;
 } {
   const config = ctx.server ? serverConfig! : publicConfig;
   // The browser hydrates server markup only for pages the server rendered (`ssr` and `routeRules`)
   const hydrate =
     ctx.server ||
     isServerRendered(config.ssr, config.routeRules, location.pathname);
+  let settleFirstRender = () => {};
+  const firstRender = new Promise<void>((resolve) => {
+    settleFirstRender = resolve;
+  });
   const app = (hydrate ? createSSRApp : createApp)(
-    createRootComponent(AppRoot, ErrorPage ?? undefined),
+    createRootComponent(AppRoot, ErrorPage ?? undefined, settleFirstRender),
   );
   const router = createRouter({
     history: ctx.server
@@ -223,5 +229,5 @@ export function createNoofpiApp(ctx: NoofpiAppContext): {
   if (!ctx.server)
     watch(() => head.resolve(), applyHeadToDocument, { flush: "post" });
   runPlugins(appPlugins, { app, router, server: !!ctx.server });
-  return { app, router, payload, head, error, log, i18n, loaders };
+  return { app, router, payload, head, error, log, i18n, loaders, firstRender };
 }

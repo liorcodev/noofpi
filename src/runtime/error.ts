@@ -75,10 +75,11 @@ export async function clearError(
   }
 }
 
-/** Renders `app/error.vue` instead of the app while an error is active */
+/** Renders `app/error.vue` instead of the app while an error is active. `onResolve` runs when every async `setup()` below has settled */
 export function createRootComponent(
   Root: Component,
   ErrorPage?: Component,
+  onResolve?: () => void,
 ): Component {
   return defineComponent({
     name: "NoofpiRoot",
@@ -86,12 +87,16 @@ export function createRootComponent(
       const error = useError();
       // The `<Suspense>` lets `app.vue`, layouts and pages use a top-level `await` in `<script setup>`
       return () =>
-        h(Suspense, null, {
-          default: () =>
-            ErrorPage && error.value
-              ? h(ErrorPage, { error: error.value })
-              : h(Root),
-        });
+        h(
+          Suspense,
+          { onResolve },
+          {
+            default: () =>
+              ErrorPage && error.value
+                ? h(ErrorPage, { error: error.value })
+                : h(Root),
+          },
+        );
     },
   });
 }
