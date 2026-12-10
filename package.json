@@ -1,6 +1,6 @@
 {
   "name": "noofpi",
-  "version": "4.2.2",
+  "version": "4.3.0",
   "description": "A minimal Vue + Vite full-stack framework built around doofpi",
   "license": "MIT",
   "author": "Lior Cohen",
@@ -83,7 +83,7 @@
     "jiti": "^2.7.0",
     "unplugin-auto-import": "^21.1.0",
     "unplugin-vue-components": "^32.1.0",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vue": "^3.5.47",
     "vue-router": "^5.6.1"
   },

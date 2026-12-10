@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createApp,
   defineComponent,
@@ -10,6 +10,7 @@ import {
   type InjectionKey,
 } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
+import { PAYLOAD_KEY } from "../src/runtime/async-data";
 import {
   APP_KEY,
   createMiddlewareGuard,
@@ -270,13 +271,97 @@ describe("routeGuard", () => {
     expect(seen).toEqual(["client", "client"]);
   });
 
-  it("rejects a redirect that is not a local path", () => {
-    expect(() => routeGuard({ redirect: "https://evil.test" })).toThrow(
+  it("rejects a redirect that is not a local path or an http(s) URL", () => {
+    expect(() => routeGuard({ redirect: "//evil.test" })).toThrow(
+      "redirect must be a path",
+    );
+    expect(() => routeGuard({ redirect: "javascript:alert(1)" })).toThrow(
       "redirect must be a path",
     );
     expect(() =>
       routeGuard({ redirect: "/signin", authenticated: "//evil.test" }),
     ).toThrow("authenticated must be a path");
+  });
+
+  describe("external redirects", () => {
+    const assign = vi.fn();
+    const stubWindow = () => vi.stubGlobal("window", { location: { assign } });
+    afterEach(() => {
+      assign.mockClear();
+      vi.unstubAllGlobals();
+    });
+
+    it("loads an absolute login URL as a whole page and stays on the current page", async () => {
+      stubWindow();
+      const router = setup({ redirect: "https://auth.example.com/login" }, {});
+      await router.push("/");
+      await router.push("/dashboard/settings?tab=a");
+      expect(assign).toHaveBeenCalledWith(
+        "https://auth.example.com/login?redirect=%2Fdashboard%2Fsettings%3Ftab%3Da",
+      );
+      expect(router.currentRoute.value.path).toBe("/");
+    });
+
+    it("loads a path of the site as a whole page with { to, external }", async () => {
+      stubWindow();
+      const router = setup(
+        { redirect: { to: "/login-page", external: true } },
+        {},
+      );
+      await router.push("/dashboard");
+      expect(assign).toHaveBeenCalledWith("/login-page?redirect=%2Fdashboard");
+    });
+
+    it("uses it for forbidden, authenticated and onSession too", async () => {
+      stubWindow();
+      const asMember = setup(
+        {
+          role: (s: any) => s.role,
+          roles: { "/dashboard/settings": ["admin"] },
+          forbidden: { to: "/upgrade", external: true },
+          authenticated: { to: "/app", external: true },
+        },
+        { role: "member" },
+      );
+      await asMember.push("/dashboard/settings");
+      expect(assign).toHaveBeenLastCalledWith("/upgrade");
+      await asMember.push("/signin");
+      expect(assign).toHaveBeenLastCalledWith("/app");
+
+      const banned = setup(
+        {
+          onSession: ({ redirect }) => redirect("/banned", { external: true }),
+        },
+        user,
+      );
+      await banned.push("/dashboard");
+      expect(assign).toHaveBeenLastCalledWith("/banned");
+    });
+
+    it("keeps a plain path redirect inside the app", async () => {
+      stubWindow();
+      const router = setup({}, {});
+      await router.push("/dashboard");
+      expect(router.currentRoute.value.path).toBe("/signin");
+      expect(assign).not.toHaveBeenCalled();
+    });
+
+    it("hands the URL to the server render, which answers with a redirect", async () => {
+      const app = createApp(Page);
+      const payload = { server: true, data: {}, errors: {} } as any;
+      app.provide(APP_KEY, app);
+      app.provide(PAYLOAD_KEY, payload);
+      const router = setup(
+        { redirect: { to: "/login-page", external: true } },
+        {},
+        {},
+        app,
+      );
+      await router.push("/dashboard");
+      expect(payload.externalRedirect).toBe(
+        "/login-page?redirect=%2Fdashboard",
+      );
+    });
   });
 
   it("keeps a role out of the pages its roles rule lists, sending it to forbidden", async () => {

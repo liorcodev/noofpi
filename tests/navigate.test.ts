@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import {
   fillRoutePath,
@@ -74,5 +74,48 @@ describe("navigateTo", () => {
     await navigateTo("/", { replace: true });
     expect(router.currentRoute.value.fullPath).toBe("/");
     setBrowserRouter(undefined);
+  });
+
+  describe("external", () => {
+    const assign = vi.fn();
+    const replace = vi.fn();
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/users/:id", component: {} }],
+    });
+    beforeEach(() => {
+      vi.stubGlobal("window", { location: { assign, replace } });
+      setBrowserRouter(router);
+    });
+    afterEach(() => {
+      assign.mockClear();
+      replace.mockClear();
+      vi.unstubAllGlobals();
+      setBrowserRouter(undefined);
+    });
+
+    it("loads the location as a whole page instead of using the router", async () => {
+      await navigateTo("/users/:id", {
+        params: { id: 7 },
+        query: { tab: "a" },
+        external: true,
+      });
+      expect(assign).toHaveBeenCalledWith("/users/7?tab=a");
+      expect(router.currentRoute.value.fullPath).toBe("/");
+      await navigateTo("/billing", { external: true, replace: true });
+      expect(replace).toHaveBeenCalledWith("/billing");
+    });
+
+    it("goes to an absolute http(s) URL and refuses other schemes", async () => {
+      await navigateTo("https://example.com/a", {
+        external: true,
+        query: { x: "1" },
+        hash: "#top",
+      });
+      expect(assign).toHaveBeenCalledWith("https://example.com/a?x=1#top");
+      expect(() =>
+        navigateTo("javascript:alert(1)", { external: true }),
+      ).toThrow("http(s)");
+    });
   });
 });

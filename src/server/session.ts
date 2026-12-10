@@ -1,3 +1,4 @@
+import { isRedirectTarget } from "../redirect-target";
 import { matchesRoutePattern } from "../route-rules";
 import type { RegisteredSession, Session, SessionData } from "../session";
 import { hasRoleFor, resolveRoleRules, type RoleRules } from "../session-roles";
@@ -42,7 +43,7 @@ export interface SessionGuardOptions<
   exclude?: string | string[];
   /** Whether the session may pass. Default: it has data */
   allow?: (session: Session<T>) => boolean | Promise<boolean>;
-  /** Where a browser asking for a page is sent instead of getting a 401, with the page it wanted in `?redirect=` */
+  /** Where a browser asking for a page is sent instead of getting a 401, with the page it wanted in `?redirect=`. A path or an absolute `http(s)` URL */
   redirect?: string;
   /** Name of that query parameter. Default: `redirect` */
   redirectParam?: string;
@@ -84,12 +85,9 @@ export function sessionGuard<T extends SessionData = RegisteredSession>(
     ["forbidden", options.forbidden],
     ["authenticated", options.authenticated],
   ] as const)
-    if (
-      value !== undefined &&
-      (!value.startsWith("/") || value.startsWith("//"))
-    )
+    if (value !== undefined && !isRedirectTarget(value))
       throw new Error(
-        `[noofpi] sessionGuard: ${name} must be a path starting with "/" (got "${value}")`,
+        `[noofpi] sessionGuard: ${name} must be a path starting with "/" or an absolute http(s) URL (got "${value}")`,
       );
   return async ({ request, url }, next) => {
     const guarded =
@@ -120,7 +118,12 @@ export function sessionGuard<T extends SessionData = RegisteredSession>(
       target.searchParams.set(param, url.pathname + url.search);
       return new Response(null, {
         status: 302,
-        headers: { Location: target.pathname + target.search },
+        headers: {
+          Location:
+            target.origin === url.origin
+              ? target.pathname + target.search
+              : target.href,
+        },
       });
     }
     return new Response(JSON.stringify({ message: "Unauthorized" }), {

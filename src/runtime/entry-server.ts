@@ -43,6 +43,11 @@ async function prepareRoute(
   requestScope.getStore()!.payload = payload;
   const failure = await router.push(url);
   await router.isReady();
+  // A guard sent the visitor to a whole other page load: the browser has to follow it with a real redirect
+  if (payload.externalRedirect)
+    return {
+      early: { html: "", status: 302, redirect: payload.externalRedirect },
+    };
   // A middleware returned `false`: nothing to render
   if (failure) {
     if (!ErrorPage) return { early: { html: "", status: 404 } };

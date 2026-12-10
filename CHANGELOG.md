@@ -2,6 +2,16 @@
 
 All notable changes to noofpi are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [4.3.0] - 2026-12-10
+
+### Added
+
+- `external` for navigation that loads a page as a whole (a full reload, like an `<a href>`) instead of going through the router, for pages outside the app, other sites, or a server-rendered path of your own site:
+  - `<NoofpiLink external to="/billing">` renders a plain `<a href>` (and is skipped by link prefetching).
+  - `navigateTo(to, { external: true })` calls `location.assign()` (`location.replace()` with `replace`). It goes to paths and `http(s)` URLs only and throws on the server.
+  - `routeGuard()`: `redirect`, `authenticated` and `forbidden` take `{ to, external: true }` or an absolute `http(s)` URL, and `onSession`'s `redirect(path, { external: true })` does the same. The browser leaves the app; a first page request gets a real `302`. The `?redirect=` value stays the path the visitor wanted.
+  - `sessionGuard()`: `redirect`, `forbidden` and `authenticated` accept an absolute `http(s)` URL. `//host` and other schemes are still refused.
+
 ## [4.2.2] - 2026-12-08
 
 ### Fixed

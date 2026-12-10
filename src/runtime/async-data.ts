@@ -10,6 +10,8 @@ import type { AsyncDataError, PayloadData } from "../payload";
 
 export interface NoofpiPayloadState extends PayloadData {
   server: boolean;
+  /** Server only: a guard sent the visitor to another page load, so the answer is a redirect to this URL */
+  externalRedirect?: string;
 }
 
 export const PAYLOAD_KEY: InjectionKey<NoofpiPayloadState> =

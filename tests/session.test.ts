@@ -366,6 +366,19 @@ describe("sessionGuard", () => {
     ).toBe(401);
   });
 
+  it("redirects pages to an absolute login URL", async () => {
+    const guard = sessionGuard({ redirect: "https://auth.example.com/login" });
+    const response = await run(
+      guard,
+      "/account?tab=1",
+      {},
+      { accept: "text/html" },
+    );
+    expect(response.headers.get("location")).toBe(
+      "https://auth.example.com/login?redirect=%2Faccount%3Ftab%3D1",
+    );
+  });
+
   it("asks a custom check", async () => {
     const guard = sessionGuard({
       allow: (session) => session.data.role === "admin",

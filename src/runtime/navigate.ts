@@ -25,6 +25,8 @@ export interface NavigateToOptions {
   replace?: boolean;
   query?: LocationQueryRaw;
   hash?: string;
+  /** Load the location as a whole page (a full reload), like an `<a href>`, instead of navigating inside the app */
+  external?: boolean;
 }
 
 /** `{ params }` is required exactly when the page has params */
@@ -93,7 +95,8 @@ export function navigateTo(
     params?: Record<string, RouteParamValue>;
   } = {},
 ): Promise<NavigationFailure | void | undefined> {
-  const { params, replace, query, hash } = options;
+  const { params, replace, query, hash, external } = options;
+  if (external) return Promise.resolve(loadWholePage(to, options));
   let location = to;
   if (typeof to === "string") {
     const path = params ? fillRoutePath(to, params) : to;
@@ -103,4 +106,55 @@ export function navigateTo(
   }
   const router = currentRouter();
   return replace ? router.replace(location) : router.push(location);
+}
+
+const ABSOLUTE_URL = /^https?:\/\//i;
+const OTHER_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+
+/** The URL a browser loads for an `external` location: paths get the app's base, `http(s)` URLs stay as they are */
+export function externalHref(
+  to: RouteLocationRaw,
+  {
+    params,
+    query,
+    hash,
+  }: NavigateToOptions & { params?: Record<string, RouteParamValue> },
+  router: Router,
+): string {
+  if (typeof to === "string" && ABSOLUTE_URL.test(to)) {
+    const url = new URL(params ? fillRoutePath(to, params) : to);
+    for (const [key, value] of Object.entries(query ?? {}))
+      for (const item of Array.isArray(value) ? value : [value])
+        if (item !== undefined)
+          url.searchParams.append(key, String(item ?? ""));
+    if (hash) url.hash = hash;
+    return url.href;
+  }
+  if (typeof to === "string" && OTHER_SCHEME.test(to))
+    throw new Error(
+      `[noofpi] an external location only goes to paths and http(s) URLs (got "${to}")`,
+    );
+  const path =
+    typeof to === "string" && params ? fillRoutePath(to, params) : to;
+  const location: RouteLocationRaw =
+    typeof path === "string"
+      ? query || hash
+        ? { path, query, hash }
+        : path
+      : { ...path, ...(query && { query }), ...(hash && { hash }) };
+  return router.resolve(location).href;
+}
+
+/** `navigateTo(..., { external: true })`: the browser loads the location as a whole page, like following an `<a href>` */
+function loadWholePage(
+  to: RouteLocationRaw,
+  options: NavigateToOptions & { params?: Record<string, RouteParamValue> },
+): void {
+  if (typeof window === "undefined")
+    throw new Error(
+      "[noofpi] navigateTo() with `external` only works in the browser. On the server, redirect from middleware",
+    );
+  const href = externalHref(to, options, currentRouter());
+  if (options.replace) window.location.replace(href);
+  else window.location.assign(href);
 }

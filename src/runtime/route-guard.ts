@@ -1,8 +1,14 @@
 import { hasInjectionContext, inject } from "vue";
 import { START_LOCATION, type RouteLocationNormalized } from "vue-router";
+import {
+  parseRedirectTarget,
+  withRedirectParam,
+  type RedirectTarget,
+} from "../redirect-target";
 import { matchesRoutePattern } from "../route-rules";
 import type { RegisteredExposedSession, SessionData } from "../session";
 import { hasRoleFor, resolveRoleRules, type RoleRules } from "../session-roles";
+import { PAYLOAD_KEY } from "./async-data";
 import {
   APP_KEY,
   defineRouteMiddleware,
@@ -21,12 +27,12 @@ export interface RouteGuardOptions<
   guestOnly?: string | string[];
   /** Whether the session may pass. Default: it has data */
   allow?: (session: T) => boolean | Promise<boolean>;
-  /** Where visitors without a session are sent, with the page they wanted in `?redirect=` */
-  redirect: string;
+  /** Where visitors without a session are sent, with the page they wanted in `?redirect=`. A path, an absolute `http(s)` URL, or `{ to, external: true }` to load it as a whole page */
+  redirect: RedirectTarget;
   /** Name of that query parameter. Default: `redirect` */
   redirectParam?: string;
   /** Where visitors with a session leave a `guestOnly` page for, unless `?redirect=` names a page. Default: `/` */
-  authenticated?: string;
+  authenticated?: RedirectTarget;
   /** The role of the session (`(session) => session.user.role`), which `roles` is checked against. The role must be in `session.expose` */
   role?: (session: T) => string | undefined;
   /**
@@ -35,7 +41,7 @@ export interface RouteGuardOptions<
    */
   roles?: RoleRules;
   /** Where visitors whose role is not enough are sent. Default: `authenticated` */
-  forbidden?: string;
+  forbidden?: RedirectTarget;
   /**
    * Called each time the guard has read the session: on the first page load (on the server too, so the
    * server HTML and the hydrated page agree) and on every navigation to a page the guard checks.
@@ -49,8 +55,11 @@ export interface RouteGuardSessionContext<
   T extends SessionData = RegisteredExposedSession,
 > {
   session: T;
-  /** Ends the navigation and sends the visitor to `path`, which must start with `/` */
-  redirect: (path: string) => void;
+  /**
+   * Ends the navigation and sends the visitor to `path`, which must start with `/` (or be an absolute `http(s)` URL).
+   * With `external` the page is loaded as a whole, like an `<a href>`, instead of navigating inside the app
+   */
+  redirect: (path: string, options?: { external?: boolean }) => void;
   /** The page being navigated to */
   to: RouteLocationNormalized;
   /** The page being left. On the first load it is the router's start location, so check `first` */
@@ -80,18 +89,18 @@ function isPath(value: string): boolean {
 export function routeGuard<T extends SessionData = RegisteredExposedSession>(
   options: RouteGuardOptions<T>,
 ): RouteMiddleware {
-  if (!isPath(options.redirect))
-    throw new Error(
-      `[noofpi] routeGuard: redirect must be a path starting with "/" (got "${options.redirect}")`,
-    );
-  if (options.authenticated !== undefined && !isPath(options.authenticated))
-    throw new Error(
-      `[noofpi] routeGuard: authenticated must be a path starting with "/" (got "${options.authenticated}")`,
-    );
-  if (options.forbidden !== undefined && !isPath(options.forbidden))
-    throw new Error(
-      `[noofpi] routeGuard: forbidden must be a path starting with "/" (got "${options.forbidden}")`,
-    );
+  const redirect = parseRedirectTarget(
+    "routeGuard: redirect",
+    options.redirect,
+  );
+  const authenticated =
+    options.authenticated === undefined
+      ? { to: "/", external: false }
+      : parseRedirectTarget("routeGuard: authenticated", options.authenticated);
+  const forbidden =
+    options.forbidden === undefined
+      ? authenticated
+      : parseRedirectTarget("routeGuard: forbidden", options.forbidden);
   const rules = resolveRoleRules("routeGuard", options.roles, options.role);
   const match = toList(options.match);
   const exclude = toList(options.exclude);
@@ -105,7 +114,7 @@ export function routeGuard<T extends SessionData = RegisteredExposedSession>(
     const isGuestPage = any(guestOnly, to.path);
     const protectedPage =
       !isGuestPage &&
-      to.path !== options.redirect &&
+      to.path !== redirect.to &&
       (!match.length || any(match, to.path)) &&
       !any(exclude, to.path);
     // The first load has the session already, so it is read for `onSession` on any page
@@ -113,7 +122,18 @@ export function routeGuard<T extends SessionData = RegisteredExposedSession>(
 
     // The context is gone after the first `await`; the callbacks get it back so they can use composables
     const app = hasInjectionContext() ? inject(APP_KEY, null) : null;
+    const payload = hasInjectionContext() ? inject(PAYLOAD_KEY, null) : null;
     const inApp = <R>(fn: () => R): R => (app ? app.runWithContext(fn) : fn());
+    // A whole page load: the server answers with a redirect, the browser leaves the app. Either way the navigation ends
+    const leave = (href: string): false => {
+      if (payload?.server) payload.externalRedirect = href;
+      else if (typeof window !== "undefined") window.location.assign(href);
+      else
+        throw new Error(
+          "[noofpi] routeGuard: an external redirect needs the browser or a server render",
+        );
+      return false;
+    };
 
     const session = useSession<T>();
     // A page the server did not render has no session yet: ask for it
@@ -129,13 +149,15 @@ export function routeGuard<T extends SessionData = RegisteredExposedSession>(
       }
     }
     const current = session.data.value as T;
-    let target: string | undefined;
-    const redirectTo = (path: string) => {
-      if (!isPath(path))
-        throw new Error(
-          `[noofpi] routeGuard: onSession redirect must be a path starting with "/" (got "${path}")`,
-        );
-      target = path;
+    const picked: { target?: { to: string; external: boolean } } = {};
+    const redirectTo = (
+      path: string,
+      redirectOptions?: { external?: boolean },
+    ) => {
+      picked.target = parseRedirectTarget(
+        "routeGuard: onSession redirect",
+        redirectOptions?.external ? { to: path, external: true } : path,
+      );
     };
     await inApp(() =>
       options.onSession?.({
@@ -146,20 +168,26 @@ export function routeGuard<T extends SessionData = RegisteredExposedSession>(
         first,
       }),
     );
-    if (target !== undefined) return target;
+    if (picked.target)
+      return picked.target.external
+        ? leave(picked.target.to)
+        : picked.target.to;
 
     const signedIn = options.allow
       ? await inApp(() => options.allow!(current))
       : Object.keys(current).length > 0;
     if (protectedPage && !signedIn)
-      return { path: options.redirect, query: { [param]: to.fullPath } };
+      return redirect.external
+        ? leave(withRedirectParam(redirect.to, param, to.fullPath))
+        : { path: redirect.to, query: { [param]: to.fullPath } };
     if (protectedPage && !hasRoleFor(rules, to.path, options.role?.(current)))
-      return options.forbidden ?? options.authenticated ?? "/";
+      return forbidden.external ? leave(forbidden.to) : forbidden.to;
     if (isGuestPage && signedIn) {
       const wanted = to.query[param];
-      return typeof wanted === "string" && isPath(wanted)
-        ? wanted
-        : (options.authenticated ?? "/");
+      if (typeof wanted === "string" && isPath(wanted)) return wanted;
+      return authenticated.external
+        ? leave(authenticated.to)
+        : authenticated.to;
     }
   });
 }
