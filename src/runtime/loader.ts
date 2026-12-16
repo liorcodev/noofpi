@@ -17,6 +17,7 @@ import {
 } from "vue-router";
 import type { AsyncDataError } from "../payload";
 import { toError, type NoofpiPayloadState } from "./async-data";
+import { LOADER_INVALIDATE_KEY, registerRefresh } from "./invalidate";
 
 export interface LoaderContext {
   route: RouteLocationNormalized;
@@ -170,6 +171,7 @@ export function installLoaders(
     else if (state.current.value?.key !== key) state.current.value = undefined;
   });
   router.onError(() => results.clear());
+  if (!payload.server) registerRefresh(LOADER_INVALIDATE_KEY, state.refresh);
 
   async function prefetch(href: string): Promise<void> {
     const to = router.resolve(href) as RouteLocationNormalized;

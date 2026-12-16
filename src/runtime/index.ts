@@ -24,8 +24,18 @@ export type {
 export { useDoofpi } from "./doofpi-client";
 export { useDoofpiFetch } from "./doofpi-fetch";
 export { useDoofpiImage } from "./doofpi-image";
-export { safeFetch } from "./safe-fetch";
-export type { SafeFetchResult } from "./safe-fetch";
+export { safeDoofpi } from "./safe-doofpi";
+export type {
+  SafeDoofpiCallbacks,
+  SafeDoofpiOptions,
+  SafeDoofpiResult,
+} from "./safe-doofpi";
+export { callWithRetry } from "./retry";
+export type { RetryOptions } from "./retry";
+export { useDoofpiAction } from "./action";
+export type { DoofpiAction, UseDoofpiActionOptions } from "./action";
+export { defineAuth } from "./auth";
+export type { Auth, AuthCallOptions, AuthConfig, AuthRedirect } from "./auth";
 export { classifyError } from "../classify-error";
 export type { ErrorKind } from "../classify-error";
 export type { DoofpiImage, UseDoofpiImageOptions } from "./doofpi-image";

@@ -2,6 +2,20 @@
 
 All notable changes to noofpi are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [5.0.0] - 2026-12-16
+
+### Changed
+
+- `safeFetch` is now `safeDoofpi`, and its types are `SafeDoofpiResult`, `SafeDoofpiCallbacks` and `SafeDoofpiOptions`. Rename it in your code.
+
+### Added
+
+- `safeDoofpi(fn, { onSuccess, onError, finally })`: react to the outcome without checking the result.
+- `useDoofpiAction(fn, options)`: a call that a user starts, with `run()`, `pending`, `data` and `error`. Its `invalidate` option fetches again the data that is on screen after a success. Auto-imported.
+- `retry`, `retryDelay` and `timeout` on `safeDoofpi`, `useDoofpiAction`, `useAsyncData` and `useDoofpiFetch`. Only a call that gets no answer is retried.
+- `defineAuth(config)`: returns a `useAuth()` composable with `user`, `signIn`, `signOut` and `refresh()`. Auto-imported.
+- `noofpi/test`: `mockDoofpi`, `mockError` and `withNoofpi` to test composables without a server.
+
 ## [4.3.0] - 2026-12-10
 
 ### Added

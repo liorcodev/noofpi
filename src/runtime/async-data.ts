@@ -7,6 +7,8 @@ import {
 } from "vue";
 import { isNoofpiError } from "../error";
 import type { AsyncDataError, PayloadData } from "../payload";
+import { registerRefresh } from "./invalidate";
+import { callWithRetry, type RetryOptions } from "./retry";
 
 export interface NoofpiPayloadState extends PayloadData {
   server: boolean;
@@ -17,7 +19,7 @@ export interface NoofpiPayloadState extends PayloadData {
 export const PAYLOAD_KEY: InjectionKey<NoofpiPayloadState> =
   Symbol("noofpi:payload");
 
-export interface UseAsyncDataOptions {
+export interface UseAsyncDataOptions extends RetryOptions {
   /** Fetch during SSR and transfer the result to the browser (default: `true`). `false` fetches in the browser only. */
   server?: boolean;
 }
@@ -80,7 +82,7 @@ export function useAsyncData<T>(
     pending.value = true;
     error.value = undefined;
     try {
-      data.value = await handler();
+      data.value = await callWithRetry(() => handler(), options);
     } catch (e) {
       error.value = toError(e, payload.server);
     } finally {
@@ -99,6 +101,7 @@ export function useAsyncData<T>(
   } else if (!hydrated) {
     void refresh();
   }
+  if (!payload.server) registerRefresh(key, refresh);
 
   return { data, error, pending, refresh };
 }

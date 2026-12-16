@@ -1,7 +1,7 @@
 import { DoofpiClientError, DoofpiError } from "doofpi";
 import { describe, expect, it } from "vitest";
 import { classifyError } from "../src/classify-error";
-import { safeFetch } from "../src/runtime/safe-fetch";
+import { safeDoofpi } from "../src/runtime/safe-doofpi";
 import { toDoofpiError } from "../src/server/to-doofpi-error";
 
 const clientError = (status: number) =>
@@ -20,27 +20,81 @@ describe("classifyError", () => {
   });
 });
 
-describe("safeFetch", () => {
+describe("safeDoofpi", () => {
   it("returns the data of a call that succeeds", async () => {
-    expect(await safeFetch(async () => 42)).toEqual({ data: 42 });
+    expect(await safeDoofpi(async () => 42)).toEqual({ data: 42 });
   });
 
   it("passes an error the API answered with through", async () => {
     const error = clientError(403);
-    const result = await safeFetch(async () => Promise.reject(error));
+    const result = await safeDoofpi(async () => Promise.reject(error));
     expect(result).toEqual({ error });
   });
 
   it("turns a lost connection or a timeout into status 0", async () => {
     for (const thrown of [new TypeError("fetch failed"), timeout()]) {
-      const result = await safeFetch(async () => Promise.reject(thrown));
+      const result = await safeDoofpi(async () => Promise.reject(thrown));
       expect("error" in result && result.error.status).toBe(0);
     }
   });
 
   it("turns anything else into status 500", async () => {
-    const result = await safeFetch(async () => Promise.reject(new Error("x")));
+    const result = await safeDoofpi(async () => Promise.reject(new Error("x")));
     expect("error" in result && result.error.status).toBe(500);
+  });
+});
+
+describe("safeDoofpi callbacks", () => {
+  it("runs onSuccess with the data, then finally", async () => {
+    const calls: unknown[] = [];
+    const result = await safeDoofpi(async () => 42, {
+      onSuccess: (data) => calls.push(["success", data]),
+      onError: () => calls.push("error"),
+      finally: () => calls.push("finally"),
+    });
+    expect(result).toEqual({ data: 42 });
+    expect(calls).toEqual([["success", 42], "finally"]);
+  });
+
+  it("runs onError with the error, then finally", async () => {
+    const error = clientError(403);
+    const calls: unknown[] = [];
+    const result = await safeDoofpi(async () => Promise.reject(error), {
+      onSuccess: () => calls.push("success"),
+      onError: (e) => calls.push(["error", e]),
+      finally: () => calls.push("finally"),
+    });
+    expect(result).toEqual({ error });
+    expect(calls).toEqual([["error", error], "finally"]);
+  });
+
+  it("awaits async callbacks in order", async () => {
+    const calls: string[] = [];
+    await safeDoofpi(async () => 1, {
+      onSuccess: async () => {
+        await Promise.resolve();
+        calls.push("success");
+      },
+      finally: () => {
+        calls.push("finally");
+      },
+    });
+    expect(calls).toEqual(["success", "finally"]);
+  });
+
+  it("runs finally even when a callback throws", async () => {
+    let finished = false;
+    await expect(
+      safeDoofpi(async () => 1, {
+        onSuccess: () => {
+          throw new Error("callback failed");
+        },
+        finally: () => {
+          finished = true;
+        },
+      }),
+    ).rejects.toThrow("callback failed");
+    expect(finished).toBe(true);
   });
 });
 
