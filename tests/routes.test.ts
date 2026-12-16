@@ -9,6 +9,10 @@ describe("filePathToRoute", () => {
     ["/app/pages/users/[id].vue", "/users/:id"],
     ["/app/pages/docs/[...slug].vue", "/docs/:slug(.*)*"],
     ["/app/pages/a/b/c.vue", "/a/b/c"],
+    ["/app/pages/dashboard/(admin)/users/index.vue", "/dashboard/users"],
+    ["/app/pages/dashboard/(admin)/users/[id].vue", "/dashboard/users/:id"],
+    ["/app/pages/(marketing)/index.vue", "/"],
+    ["/app/pages/(a)/(b)/about.vue", "/about"],
   ])("%s -> %s", (file, route) => {
     expect(filePathToRoute(file)).toBe(route);
   });

@@ -3,13 +3,20 @@ import type { RouteRecordRaw } from "vue-router";
 
 const PAGES_DIR = "/app/pages/";
 
-/** `/app/pages/users/[id].vue` -> `/users/:id` ; `index.vue` -> `/` ; `[...slug].vue` -> catch-all */
+/**
+ * `/app/pages/users/[id].vue` -> `/users/:id` ; `index.vue` -> `/` ; `[...slug].vue` -> catch-all ;
+ * a `(group)` folder only organizes files and is not part of the path: `/app/pages/(admin)/users.vue` -> `/users`
+ */
 export function filePathToRoute(file: string): string {
   const relative = file
     .slice(file.indexOf(PAGES_DIR) + PAGES_DIR.length)
     .replace(/\.vue$/, "");
   const segments = relative
     .split("/")
+    .filter(
+      (segment, index, all) =>
+        index === all.length - 1 || !/^\(.+\)$/.test(segment),
+    )
     .filter(
       (segment, index, all) =>
         !(segment === "index" && index === all.length - 1),

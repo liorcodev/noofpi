@@ -63,6 +63,13 @@ export { ClientOnly } from "./client-only";
 export { NoofpiImage } from "./image";
 export type { ImageSource } from "../images";
 export { useLayout } from "./layout";
+export { useBreadcrumb } from "./breadcrumb";
+export type {
+  Breadcrumb,
+  BreadcrumbItem,
+  SetBreadcrumbLabel,
+  UseBreadcrumbOptions,
+} from "./breadcrumb";
 export { definePage, useLoaderData } from "./loader";
 export type {
   LoaderContext,

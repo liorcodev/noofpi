@@ -23,6 +23,7 @@ export const RUNTIME_IMPORTS = [
   "classifyError",
   "useHead",
   "useLayout",
+  "useBreadcrumb",
   "definePage",
   "useLoaderData",
   "useMiddleware",

@@ -2,6 +2,13 @@
 
 All notable changes to noofpi are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [5.1.0] - 2026-12-17
+
+### Added
+
+- Route groups: a folder of `app/pages` whose name is in parentheses only organizes files and is not part of the URL. `app/pages/dashboard/(admin)/users/[id].vue` is `/dashboard/users/:id`, and `app/pages/(marketing)/index.vue` is `/`. Routes, prerendering and the generated route types all follow it.
+- `useBreadcrumb(options?)` (auto-imported): returns `{ items, setLabel }`. `items` has one crumb (`{ label, to?, icon? }`) per segment of the current route, `home` first, and a crumb links only when a page exists for its path. Its label is, in order, what `setLabel` set, `options.labels[path]`, the route param's value, or the segment in title case. `skip` drops leading segments. A page names its crumb with `setLabel(label)` (a string, ref or getter) or any crumb with `setLabel(path, label)`; the label is removed when the page unmounts.
+
 ## [5.0.0] - 2026-12-16
 
 ### Changed
