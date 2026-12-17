@@ -61,6 +61,12 @@ export interface RouteRule {
   redirect?: string | RedirectRule;
   /** CORS headers (and the preflight answer) for matching paths, typically the API. `true` allows any origin */
   cors?: boolean | CorsOptions;
+  /**
+   * The layout (a name from `app/layouts/`, or `false` for none) of matching pages that do not call `useLayout()`.
+   * It is matched against the page's route path (`/users/:id`), so a pattern like `/users/*` covers dynamic pages and
+   * a route group folder is not part of it. Applied at build time and never sent to the browser.
+   */
+  layout?: string | false;
 }
 
 /**
@@ -108,6 +114,14 @@ export function validateRouteRules(rules: RouteRules, ssr: boolean): void {
     if (rule.ssr === true && !ssr)
       throw new Error(
         `[noofpi] routeRules["${pattern}"].ssr: true needs ssr: true in the config (routeRules can only turn SSR off)`,
+      );
+    if (
+      rule.layout !== undefined &&
+      rule.layout !== false &&
+      (typeof rule.layout !== "string" || rule.layout === "")
+    )
+      throw new Error(
+        `[noofpi] routeRules["${pattern}"].layout must be a layout name or false`,
       );
     if (rule.fetch !== undefined) {
       if (!FETCH_MODES.includes(rule.fetch))

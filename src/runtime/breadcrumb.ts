@@ -24,12 +24,20 @@ export interface UseBreadcrumbOptions {
   skip?: number;
   /** Labels by path (`"/dashboard/admin": "Administration"`), used instead of the one made from the segment */
   labels?: Record<string, string>;
+  /** Icons by path (`"/dashboard/admin": "i-lucide-shield"`) */
+  icons?: Record<string, string>;
 }
 
-type Label = MaybeRefOrGetter<string | undefined>;
+/** What a page sets for a crumb: a label, or an object with a label and/or an icon */
+export interface BreadcrumbOverride {
+  label?: string;
+  icon?: string;
+}
+
+type Label = MaybeRefOrGetter<string | BreadcrumbOverride | undefined>;
 
 export interface SetBreadcrumbLabel {
-  /** Names the crumb of the current page */
+  /** Names the crumb of the current page, with a label or `{ label, icon }` */
   (label: Label): void;
   /** Names the crumb of `path` (a URL of the current route or one of its parents) */
   (path: string, label: Label): void;
@@ -69,8 +77,9 @@ function matches(pattern: string, path: string): boolean {
 
 /**
  * The breadcrumb of the current route: one crumb per path segment, `home` first. The label of a crumb is, in order,
- * what `setLabel` set for its path, `options.labels`, the value of a route param, or the segment in title case. A crumb
- * links only when a page exists for its path. Call it inside `setup()`.
+ * what `setLabel` set for its path, `options.labels`, the value of a route param, or the segment in title case; its
+ * icon is what `setLabel` set or `options.icons`. A crumb links only when a page exists for its path. Call it inside
+ * `setup()`.
  *
  * ```ts
  * const { items } = useBreadcrumb({ home: { label: "Home", to: "/dashboard" }, skip: 1 });
@@ -80,7 +89,10 @@ function matches(pattern: string, path: string): boolean {
 export function useBreadcrumb(options: UseBreadcrumbOptions = {}): Breadcrumb {
   const route = useRoute();
   const router = useRouter();
-  const overrides = useState<Record<string, string>>(STATE_KEY, () => ({}));
+  const overrides = useState<Record<string, BreadcrumbOverride>>(
+    STATE_KEY,
+    () => ({}),
+  );
 
   const items = computed<BreadcrumbItem[]>(() => {
     const segments = route.path.split("/").filter(Boolean);
@@ -94,13 +106,17 @@ export function useBreadcrumb(options: UseBreadcrumbOptions = {}): Breadcrumb {
       const path = "/" + segments.slice(0, index + 1).join("/");
       const value = decode(segment);
       const label =
-        overrides.value[path] ??
+        overrides.value[path]?.label ??
         options.labels?.[path] ??
         (params.has(value) ? value : titleCase(value));
+      const icon = overrides.value[path]?.icon ?? options.icons?.[path];
       const last = index === segments.length - 1;
-      return last || !patterns.some((pattern) => matches(pattern, path))
-        ? { label }
-        : { label, to: path };
+      const crumb: BreadcrumbItem =
+        last || !patterns.some((pattern) => matches(pattern, path))
+          ? { label }
+          : { label, to: path };
+      if (icon) crumb.icon = icon;
+      return crumb;
     });
     return [
       ...(options.home ? [options.home] : []),
@@ -109,7 +125,7 @@ export function useBreadcrumb(options: UseBreadcrumbOptions = {}): Breadcrumb {
   });
 
   const setLabel = ((...args: [Label] | [string, Label]) => {
-    const [path, label] = args.length === 1 ? [undefined, args[0]] : args;
+    const [path, input] = args.length === 1 ? [undefined, args[0]] : args;
     if (
       import.meta.env.DEV &&
       path !== undefined &&
@@ -119,9 +135,15 @@ export function useBreadcrumb(options: UseBreadcrumbOptions = {}): Breadcrumb {
       console.warn(
         `[noofpi] setLabel("${path}", ...): "${path}" is not a part of the current route "${route.path}", so no crumb shows it`,
       );
-    let applied: { key: string; value: string } | undefined;
+    let applied: { key: string; label?: string; icon?: string } | undefined;
     const clear = () => {
-      if (applied && overrides.value[applied.key] === applied.value) {
+      const current = applied && overrides.value[applied.key];
+      if (
+        applied &&
+        current &&
+        current.label === applied.label &&
+        current.icon === applied.icon
+      ) {
         const { [applied.key]: _removed, ...rest } = overrides.value;
         overrides.value = rest;
       }
@@ -129,12 +151,29 @@ export function useBreadcrumb(options: UseBreadcrumbOptions = {}): Breadcrumb {
     };
     // Reads `route.path` for the shorthand, so a page that stays mounted while the id changes moves its label along
     watch(
-      () => [path ?? route.path, toValue(label)] as const,
-      ([key, value]) => {
+      () => {
+        const value = toValue(input);
+        const { label, icon } =
+          typeof value === "string"
+            ? { label: value, icon: undefined }
+            : (value ?? {});
+        return [
+          path ?? route.path,
+          label || undefined,
+          icon || undefined,
+        ] as const;
+      },
+      ([key, label, icon]) => {
         clear();
-        if (value) {
-          overrides.value = { ...overrides.value, [key]: value };
-          applied = { key, value };
+        if (label || icon) {
+          overrides.value = {
+            ...overrides.value,
+            [key]: {
+              ...(label && { label }),
+              ...(icon && { icon }),
+            },
+          };
+          applied = { key, label, icon };
         }
       },
       { immediate: true },

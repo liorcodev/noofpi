@@ -101,6 +101,38 @@ describe("useBreadcrumb", () => {
     ]);
   });
 
+  it("sets icons from the options and from setLabel, with the page's winning", async () => {
+    const { items, setLabel, withScope } = await setup("/dashboard/users/1", {
+      icons: {
+        "/dashboard": "i-from-options",
+        "/dashboard/users": "i-from-options",
+      },
+    });
+    expect(items.value.map((item) => item.icon)).toEqual([
+      "i-from-options",
+      "i-from-options",
+      undefined,
+    ]);
+    withScope(() => {
+      setLabel("/dashboard/users", { icon: "i-page" });
+      setLabel({ label: "Ann", icon: "i-user" });
+    });
+    expect(items.value).toEqual([
+      { label: "Dashboard", to: "/dashboard", icon: "i-from-options" },
+      { label: "Users", to: "/dashboard/users", icon: "i-page" },
+      { label: "Ann", icon: "i-user" },
+    ]);
+  });
+
+  it("removes the icon when the page unmounts", async () => {
+    const { items, setLabel, scope, withScope } =
+      await setup("/dashboard/users/1");
+    withScope(() => setLabel({ icon: "i-user" }));
+    expect(items.value.at(-1)).toEqual({ label: "1", icon: "i-user" });
+    scope.stop();
+    expect(items.value.at(-1)).toEqual({ label: "1" });
+  });
+
   it("removes the label when the page unmounts", async () => {
     const { items, setLabel, scope, withScope } =
       await setup("/dashboard/users/1");

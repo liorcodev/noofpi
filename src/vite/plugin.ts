@@ -79,7 +79,10 @@ export function noofpiPlugin(options: {
   const imp = (target: string) => JSON.stringify(normalizePath(target));
   let scannedPages = "";
   const scanPages = () =>
-    JSON.stringify([scanPageLayouts(root), scanPageMiddleware(root)]);
+    JSON.stringify([
+      scanPageLayouts(root, config.routeRules),
+      scanPageMiddleware(root),
+    ]);
 
   return {
     name: "noofpi",
@@ -156,7 +159,7 @@ export function noofpiPlugin(options: {
             `export const messageLoaders = ${config.i18n && !isServerConfig ? glob(false) : "{}"};`,
           ].join("\n");
         case "routes": {
-          const layouts = scanPageLayouts(root);
+          const layouts = scanPageLayouts(root, config.routeRules);
           const middleware = scanPageMiddleware(root);
           scannedPages = JSON.stringify([layouts, middleware]);
           return [

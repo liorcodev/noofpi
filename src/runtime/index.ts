@@ -67,6 +67,7 @@ export { useBreadcrumb } from "./breadcrumb";
 export type {
   Breadcrumb,
   BreadcrumbItem,
+  BreadcrumbOverride,
   SetBreadcrumbLabel,
   UseBreadcrumbOptions,
 } from "./breadcrumb";

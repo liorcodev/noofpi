@@ -150,6 +150,38 @@ describe("extractLayout / scanPageLayouts", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+  it("uses the layout of a matching routeRules pattern for pages without useLayout", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "noofpi-"));
+    try {
+      mkdirSync(path.join(root, "app/pages/dashboard/users"), {
+        recursive: true,
+      });
+      mkdirSync(path.join(root, "app/pages/(auth)"), { recursive: true });
+      const page = (file: string, source = "<script setup>\n</script>") =>
+        writeFileSync(path.join(root, "app/pages", file), source);
+      page("index.vue");
+      page("dashboard/index.vue");
+      page("dashboard/users/[id].vue");
+      page("dashboard/own.vue", `<script setup>useLayout('own')</script>`);
+      page("dashboard/bare.vue", `<script setup>useLayout(false)</script>`);
+      page("(auth)/signin.vue");
+      expect(
+        scanPageLayouts(root, {
+          "/dashboard/**": { layout: "dashboard" },
+          "/dashboard/users/*": { layout: "users" },
+          "/signin": { layout: false },
+        }),
+      ).toEqual({
+        "/app/pages/dashboard/index.vue": "dashboard",
+        "/app/pages/dashboard/users/[id].vue": "users",
+        "/app/pages/dashboard/own.vue": "own",
+        "/app/pages/dashboard/bare.vue": false,
+        "/app/pages/(auth)/signin.vue": false,
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("useLayout", () => {

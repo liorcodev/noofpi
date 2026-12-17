@@ -4,3 +4,4 @@ dist
 .noofpi
 *.log
 *.tgz
+scripts/release.ps1

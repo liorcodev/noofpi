@@ -2,6 +2,13 @@
 
 All notable changes to noofpi are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [5.2.0] - 2026-12-17
+
+### Added
+
+- Icons in `useBreadcrumb`: the `icons` option gives a crumb an icon by path, and `setLabel` takes `{ label?, icon? }` (instead of a string) to set an icon, with or without a label: `setLabel({ label: user.name, icon: "i-lucide-user" })`, `setLabel("/dashboard/users", { icon: "i-lucide-users" })`. An icon a page set wins over `icons` and is removed when the page unmounts.
+- `layout` in `routeRules`: `"/dashboard/**": { layout: "dashboard" }` gives every matching page that file layout without a `useLayout()` call in each one (`false` for no layout). The pattern is matched against the page's route path (`/users/:id`, route groups left out), the longest pattern wins, and a page's own `useLayout()` overrides it. It is applied at build time and is not sent to the browser.
+
 ## [5.1.0] - 2026-12-17
 
 ### Added

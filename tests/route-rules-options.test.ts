@@ -84,6 +84,20 @@ describe("validateRouteRules (server options)", () => {
     invalid({ "/a": { cors: { methods: ["GE T"] } } }, "cors.methods");
     invalid({ "/a": { cors: { maxAge: -5 } } }, "cors.maxAge");
   });
+
+  it("accepts a layout name or false and rejects anything else", () => {
+    expect(() =>
+      validateRouteRules(
+        { "/a": { layout: "admin" }, "/b": { layout: false } },
+        true,
+      ),
+    ).not.toThrow();
+    invalid({ "/a": { layout: "" } }, "layout must be a layout name or false");
+    invalid(
+      { "/a": { layout: true as never } },
+      "layout must be a layout name or false",
+    );
+  });
 });
 
 describe("matchRouteRules (server options)", () => {
