@@ -1,4 +1,5 @@
 import { readEnv, type EnvLike } from "./env";
+import { SESSION_PREVIOUS_SECRETS_ENV, SESSION_SECRET_ENV } from "./session";
 
 export const DOOFPI_URL_ENV = "NOOFPI_DOOFPI_URL";
 
@@ -6,8 +7,8 @@ const PREFIX = "NOOFPI_";
 const PUBLIC_PREFIX = "NOOFPI_PUBLIC_";
 const RESERVED = [
   DOOFPI_URL_ENV,
-  "NOOFPI_SESSION_SECRET",
-  "NOOFPI_SESSION_PREVIOUS_SECRETS",
+  SESSION_SECRET_ENV,
+  SESSION_PREVIOUS_SECRETS_ENV,
 ];
 
 /**

@@ -69,6 +69,7 @@ describe("envConfig", () => {
     const bad = (config: Record<string, any>) => () =>
       resolveConfig({ envConfig: config });
     expect(bad({ sessionSecret: "" })).toThrow("reserves");
+    expect(bad({ sessionSecretPrevious: "" })).toThrow("reserves");
     expect(bad({ doofpiUrl: "" })).toThrow("reserves");
     expect(bad({ publicGaId: "" })).toThrow("reserves");
     expect(bad({ apiKey: "", api_key: "" })).toThrow("NOOFPI_API_KEY");

@@ -2,6 +2,12 @@
 
 All notable changes to noofpi are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [5.3.1] - 2026-12-23
+
+### Fixed
+
+- An `envConfig` key read from `NOOFPI_SESSION_SECRET_PREVIOUS` (such as `sessionSecretPrevious`) was accepted, so `useEnvConfig()` returned the previous session secret. It now fails at startup like the other reserved names.
+
 ## [5.3.0] - 2026-12-23
 
 ### Changed
