@@ -4,6 +4,7 @@ import {
   BUILD_PRESETS,
   type BuildPreset,
 } from "./build-preset";
+import { expandEndpointRules, type EndpointRules } from "./endpoint-rules";
 import { FETCH_MODES, type FetchMode } from "./fetch-mode";
 import { normalizeFonts } from "./fonts/normalize";
 import type { FontsConfig, ResolvedFontFamily } from "./fonts/types";
@@ -30,6 +31,12 @@ import {
   type ResolvedSecurity,
   type SecurityConfig,
 } from "./security";
+import {
+  httpOrigin,
+  resolveEnvConfig,
+  type EnvConfig,
+  type ResolvedEnvConfig,
+} from "./env-config";
 import { resolveSeo, type ResolvedSeo, type SeoConfig } from "./seo";
 import type { ServerConfig } from "./server/types";
 import type { ResolvedClearOn } from "./session-clear";
@@ -49,6 +56,12 @@ export interface NoofpiConfig {
   streaming?: boolean;
   /** Per-route overrides keyed by URL pattern (`/admin/**`, `/users/*`, `/about`), e.g. `{ "/admin/**": { ssr: false, fetch: "pfetch" }, "/blog/**": { prerender: true, cache: { maxAge: 60, swr: 600 } } }` */
   routeRules?: RouteRules;
+  /**
+   * Values `useEnvConfig()` returns, with their defaults: `{ apiKey: "", public: { gaId: "" } }`. An environment
+   * variable replaces a default at request time, without a rebuild (`NOOFPI_API_KEY`, `NOOFPI_PUBLIC_GA_ID`). Only
+   * `public` is sent to the browser. Keep secrets empty here: a default is part of the server build
+   */
+  envConfig?: EnvConfig;
   /** What `noofpi generate` prerenders besides the pages `routeRules` marks with `prerender: true` */
   prerender?: PrerenderConfig;
   /** Signed or encrypted cookie sessions: `getSession(request)` on the server, `useSession()` in components, `sessionGuard()` for a server middleware. Needs the `NOOFPI_SESSION_SECRET` environment variable. `true` for the defaults. Off unless set */
@@ -74,10 +87,16 @@ export interface NoofpiConfig {
   doofpi?: {
     /** How the doofpi client reaches the API. Default: `lfetch`. `routeRules[...].fetch` overrides it per route */
     fetch?: FetchMode;
-    /** Remote doofpi API origin. Required when `dfetch`, `pfetch` or `sfetch` is used (here or in `routeRules`) */
+    /** Remote doofpi API origin. Required when `dfetch`, `pfetch` or `sfetch` is used (here or in `routeRules`). The `NOOFPI_DOOFPI_URL` environment variable replaces it at request time, without a rebuild */
     url?: string;
     /** doofpi root path of the API. Default: `/doofpi` */
     root?: string;
+    /**
+     * Rules of single endpoints, keyed by their dotted path in your routes (`"users.updatePicture"`) and typed by them:
+     * a mistyped endpoint does not compile. They apply to the endpoint on the API and on the pfetch proxy, e.g.
+     * `{ "users.updatePicture": { security: { bodyLimit: 1024 * 1024 } } }`. Takes `security`, `headers` and `cors`
+     */
+    rules?: EndpointRules;
   };
   devServer?: {
     port?: number;
@@ -104,6 +123,8 @@ export interface ResolvedNoofpiConfig {
   ssr: boolean;
   streaming: boolean;
   routeRules: RouteRules;
+  /** `doofpi.rules` as `routeRules` patterns (the API path and the proxy path of each endpoint), server-only */
+  endpointRules: RouteRules;
   prerender: ResolvedPrerender;
   session: ResolvedSession | undefined;
   head: HeadConfig;
@@ -116,6 +137,7 @@ export interface ResolvedNoofpiConfig {
   i18n: ResolvedI18n | undefined;
   seo: ResolvedSeo;
   doofpi: { fetch: FetchMode; url: string | undefined; root: string };
+  envConfig: ResolvedEnvConfig;
   devServer: { port: number; host: string };
   build: {
     preset: BuildPreset;
@@ -133,6 +155,8 @@ export interface PublicNoofpiConfig {
   doofpi: { fetch: FetchMode; url: string | undefined; root: string };
   /** Whether sessions are on, so a page the server did not render asks for the session */
   session: boolean;
+  /** The config's `envConfig.public` defaults, for pages no noofpi server wrote the current values into */
+  envConfig: { public: Record<string, string> };
   /** When a doofpi call ends the session (`session.clearOn`), so the browser's own calls can ask the server to clear it */
   clearOn?: ResolvedClearOn;
   devtools: boolean;
@@ -175,16 +199,12 @@ export function resolveConfig(input: NoofpiConfig = {}): ResolvedNoofpiConfig {
           ? `[noofpi] doofpi.url is required when doofpi.fetch is "${mode}"`
           : `[noofpi] doofpi.url is required when routeRules["${remoteRule![0]}"].fetch is "${remoteRule![1].fetch}"`,
       );
-    try {
-      const parsed = new URL(url);
-      if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
-        throw new Error();
-      url = parsed.origin;
-    } catch {
+    const origin = httpOrigin(url);
+    if (!origin)
       throw new Error(
         `[noofpi] doofpi.url must be an absolute http(s) URL (got "${url}")`,
       );
-    }
+    url = origin;
   }
 
   const root = input.doofpi?.root ?? "/doofpi";
@@ -194,6 +214,12 @@ export function resolveConfig(input: NoofpiConfig = {}): ResolvedNoofpiConfig {
     );
   }
 
+  const endpointRules = expandEndpointRules(
+    input.doofpi?.rules,
+    root,
+    routeRules,
+    ssr,
+  );
   const security = resolveSecurity(input.security);
   const preset = assertBuildPreset(
     input.build?.preset ?? "node",
@@ -220,6 +246,7 @@ export function resolveConfig(input: NoofpiConfig = {}): ResolvedNoofpiConfig {
     ssr,
     streaming: input.streaming ?? false,
     routeRules,
+    endpointRules,
     prerender: resolvePrerender(input.prerender),
     session: resolveSession(input.session),
     head: input.head ?? {},
@@ -232,6 +259,7 @@ export function resolveConfig(input: NoofpiConfig = {}): ResolvedNoofpiConfig {
     i18n: resolveI18n(input.i18n),
     seo: resolveSeo(input.seo),
     doofpi: { fetch: mode, url, root },
+    envConfig: resolveEnvConfig(input.envConfig),
     devServer: {
       port: input.devServer?.port ?? 3000,
       host: input.devServer?.host ?? "localhost",
@@ -254,14 +282,28 @@ export function toPublicConfig(
     head: config.head,
     doofpi: { fetch, url: direct ? url : undefined, root },
     session: config.session !== undefined,
+    envConfig: { public: config.envConfig.public },
     clearOn: config.session?.clearOn,
     devtools: config.devtools,
   };
 }
 
+/** The `routeRules` the server applies: the ones of the config plus those of `doofpi.rules` */
+export function serverRouteRules(config: ResolvedNoofpiConfig): RouteRules {
+  return { ...config.routeRules, ...config.endpointRules };
+}
+
 /** Config of the generated server module (the only place besides dfetch where `doofpi.url` is available) */
 export function toServerConfig(config: ResolvedNoofpiConfig): ServerConfig {
-  const { ssr, streaming, doofpi, routeRules, head, security, session } =
-    config;
-  return { ssr, streaming, doofpi, routeRules, head, security, session };
+  const { ssr, streaming, doofpi, head, security, session } = config;
+  return {
+    ssr,
+    streaming,
+    doofpi,
+    routeRules: serverRouteRules(config),
+    head,
+    security,
+    session,
+    envConfig: config.envConfig,
+  };
 }

@@ -55,6 +55,8 @@ export type {
   ValidationResult,
 } from "../validation";
 export { useHead } from "./head";
+export { useSeoMeta } from "./seo-meta";
+export type { SeoMetaInput } from "./seo-meta";
 export { clearError, showError, useError } from "./error";
 export { createError } from "../error";
 export type { CreateErrorInput, NoofpiError, NoofpiErrorData } from "../error";
@@ -71,6 +73,15 @@ export type {
   SetBreadcrumbLabel,
   UseBreadcrumbOptions,
 } from "./breadcrumb";
+export { useEnvConfig } from "./env-config";
+export type { RegisteredEnvConfig } from "./env-config";
+export type { EnvConfig, EnvConfigValues } from "../env-config";
+export { useRequest, useRequestHeaders, useRequestURL } from "./request";
+export type { RequestHeadersConfig } from "../request-headers";
+export { useRouteQuery } from "./route-query";
+export type { UseRouteQueryOptions } from "./route-query";
+export { useLoadingIndicator } from "./loading";
+export type { LoadingIndicator, UseLoadingIndicatorOptions } from "./loading";
 export { definePage, useLoaderData } from "./loader";
 export type {
   LoaderContext,

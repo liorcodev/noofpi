@@ -8,6 +8,7 @@ import {
 import { isNoofpiError } from "../error";
 import type { AsyncDataError, PayloadData } from "../payload";
 import { registerRefresh } from "./invalidate";
+import { LOADING_KEY } from "./loading";
 import { callWithRetry, type RetryOptions } from "./retry";
 
 export interface NoofpiPayloadState extends PayloadData {
@@ -77,8 +78,10 @@ export function useAsyncData<T>(
     AsyncDataError | undefined
   >;
   const pending = ref(!hydrated);
+  const loading = inject(LOADING_KEY, null);
 
   const refresh = async () => {
+    const done = loading?.track();
     pending.value = true;
     error.value = undefined;
     try {
@@ -87,6 +90,7 @@ export function useAsyncData<T>(
       error.value = toError(e, payload.server);
     } finally {
       pending.value = false;
+      done?.();
     }
   };
 

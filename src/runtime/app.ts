@@ -12,7 +12,9 @@ import appPlugins from "virtual:noofpi/plugins";
 import AppRoot from "virtual:noofpi/app-root";
 import ErrorPage from "virtual:noofpi/error";
 import { i18nConfig, messageFiles, messageLoaders } from "virtual:noofpi/i18n";
-import { readPayload } from "../payload";
+import { readPayload, readRuntime } from "../payload";
+import type { EnvConfigValues } from "../env-config";
+import { ENV_CONFIG_KEY, setBrowserEnvConfig } from "./env-config";
 import {
   LOCALE_COOKIE,
   matchLocale,
@@ -23,6 +25,11 @@ import {
 import { isServerRendered } from "../route-rules";
 import { PAYLOAD_KEY, type NoofpiPayloadState } from "./async-data";
 import { installLoaders, LOADER_KEY, type Loaders } from "./loader";
+import {
+  createLoadingState,
+  installLoadingHooks,
+  LOADING_KEY,
+} from "./loading";
 import {
   createDoofpiClients,
   DOOFPI_KEY,
@@ -41,6 +48,7 @@ import {
 } from "./middleware";
 import { setBrowserRouter } from "./navigate";
 import { runPlugins } from "./plugins";
+import { REQUEST_KEY } from "./request";
 import { refreshSession, SESSION_STATE_KEY } from "./session";
 import { SESSION_PATH } from "../server/types";
 import { clearRedirectTarget } from "../session-clear";
@@ -66,6 +74,14 @@ export interface NoofpiAppContext extends Omit<DoofpiClientContext, "origin"> {
   cookies?: CookieJar;
   /** The part of the session the browser may see (server only), shown by `useSession()` */
   session?: SessionData;
+  /** The request's `envConfig` (server only); the browser reads it from the page */
+  envConfig?: EnvConfigValues;
+  /** The request's `doofpi.url` (server only) */
+  doofpiUrl?: string;
+  /** The incoming request (server only), for `useRequestURL()` and `useRequest()` */
+  request?: Request;
+  /** The filtered request headers (server only), for `useRequestHeaders()` */
+  requestHeaders?: Record<string, string>;
 }
 
 export function createNoofpiApp(ctx: NoofpiAppContext): {
@@ -106,8 +122,16 @@ export function createNoofpiApp(ctx: NoofpiAppContext): {
       ? createRequestLog()
       : undefined;
   const clearOn = publicConfig.clearOn;
+  const runtime = ctx.server ? undefined : readRuntime();
+  const envConfig: EnvConfigValues = runtime
+    ? { public: { ...publicConfig.envConfig?.public, ...runtime.public } }
+    : (ctx.envConfig ?? { public: {} });
   const clients = createDoofpiClients(
-    { ...config.doofpi, clearOn },
+    {
+      ...config.doofpi,
+      url: (runtime ? runtime.doofpiUrl : ctx.doofpiUrl) ?? config.doofpi.url,
+      clearOn,
+    },
     config.routeRules,
     {
       ...ctx,
@@ -136,6 +160,8 @@ export function createNoofpiApp(ctx: NoofpiAppContext): {
             }),
     },
   );
+  const loading = createLoadingState(!!ctx.server);
+  if (!ctx.server) installLoadingHooks(router, loading);
   router.beforeEach((to) => {
     clients.pending = to.path;
   });
@@ -155,7 +181,15 @@ export function createNoofpiApp(ctx: NoofpiAppContext): {
       ? createCookieJar({ cookie: ctx.cookie })
       : createBrowserCookieJar());
   app.provide(COOKIES_KEY, cookies);
+  app.provide(ENV_CONFIG_KEY, envConfig);
+  if (!ctx.server) setBrowserEnvConfig(envConfig);
+  if (ctx.server && ctx.request)
+    app.provide(REQUEST_KEY, {
+      event: ctx.request,
+      headers: ctx.requestHeaders ?? {},
+    });
   app.provide(DOOFPI_KEY, clients);
+  app.provide(LOADING_KEY, loading);
   app.provide(APP_KEY, app);
   const payload: NoofpiPayloadState = ctx.server
     ? { server: true, data: {}, errors: {} }

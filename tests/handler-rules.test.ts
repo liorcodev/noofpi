@@ -168,6 +168,14 @@ describe("routeRules cache", () => {
     expect(render).toHaveBeenCalledOnce();
   });
 
+  it("keeps a separate page per origin", async () => {
+    const { handler } = setup({ routeRules: rules });
+    await handler(get("/cached"));
+    const other = await handler(new Request("http://other.test/cached"));
+    expect(other.headers.get("x-noofpi-cache")).toBe("MISS");
+    expect(await text(other)).toContain("render 2");
+  });
+
   it("serves a stale page at once and refreshes it in the background", async () => {
     vi.useFakeTimers();
     const { handler, render } = setup({ routeRules: rules });

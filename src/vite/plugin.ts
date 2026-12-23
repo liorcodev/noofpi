@@ -16,6 +16,7 @@ import {
   writeDoofpiTypes,
   writeI18nTypes,
   writeRouteTypes,
+  writeEnvConfigTypes,
 } from "./types";
 
 const PREFIX = "virtual:noofpi/";
@@ -103,6 +104,7 @@ export function noofpiPlugin(options: {
       writeDoofpiTypes(root, config.doofpi.fetch);
       writeRouteTypes(root);
       writeI18nTypes(root, config.i18n);
+      writeEnvConfigTypes(root, config.envConfig);
     },
 
     // Page files added or removed change the typed `navigateTo()` paths, locale files the typed `t()` keys

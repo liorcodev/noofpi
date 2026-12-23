@@ -1,4 +1,4 @@
-import type { ResolvedNoofpiConfig } from "../config";
+import { serverRouteRules, type ResolvedNoofpiConfig } from "../config";
 import { cacheControl } from "../server/cache";
 import { REDIRECT_STATUSES } from "../route-rules";
 
@@ -18,7 +18,7 @@ export function unsupportedStaticRules(
   preset: "github-pages" | "cloudflare-pages",
 ): string[] {
   const unsupported: string[] = [];
-  for (const [pattern, rule] of Object.entries(config.routeRules)) {
+  for (const [pattern, rule] of Object.entries(serverRouteRules(config))) {
     const names: string[] = (["headers", "redirect", "cache"] as const).filter(
       (name) => rule[name] !== undefined && rule[name] !== false,
     );
@@ -45,7 +45,7 @@ function headerBlocks(config: ResolvedNoofpiConfig): HeaderBlocks {
   // What the server would add to every response (no CSP: its nonce is made per request)
   if (Object.keys(config.security.headers).length)
     blocks.push({ path: "/*", headers: config.security.headers });
-  for (const [pattern, rule] of Object.entries(config.routeRules)) {
+  for (const [pattern, rule] of Object.entries(serverRouteRules(config))) {
     const paths = cloudflarePaths(pattern);
     const headers: Record<string, string> = {
       ...(rule.cache ? { "Cache-Control": cacheControl(rule.cache) } : {}),
@@ -72,7 +72,7 @@ export function headersFile(config: ResolvedNoofpiConfig): string {
 /** Cloudflare Pages `_redirects`, from the `redirect` of `routeRules` */
 export function redirectsFile(config: ResolvedNoofpiConfig): string {
   const lines: string[] = [];
-  for (const [pattern, rule] of Object.entries(config.routeRules)) {
+  for (const [pattern, rule] of Object.entries(serverRouteRules(config))) {
     const redirect = rule.redirect;
     const paths = redirect === undefined ? undefined : cloudflarePaths(pattern);
     if (redirect === undefined || !paths) continue;

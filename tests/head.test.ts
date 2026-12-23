@@ -3,6 +3,8 @@ import { createSSRApp, defineComponent, h, ref } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { applyHead, resolveHead } from "../src/head";
 import { createHeadManager, HEAD_KEY, useHead } from "../src/runtime/head";
+import { REQUEST_KEY } from "../src/runtime/request";
+import { useSeoMeta } from "../src/runtime/seo-meta";
 
 describe("resolveHead", () => {
   it("fills %s of the config title with the page title", () => {
@@ -121,6 +123,46 @@ describe("applyHead", () => {
 
   it("leaves the shell untouched when nothing differs", () => {
     expect(applyHead(shell, resolveHead())).toBe(shell);
+  });
+});
+
+describe("useSeoMeta", () => {
+  it("writes only the given tags, with image paths as full URLs", async () => {
+    const head = createHeadManager();
+    const image = ref<string | undefined>("/cover.png");
+    const app = createSSRApp(
+      defineComponent({
+        setup() {
+          useSeoMeta(() => ({
+            title: "Shoes",
+            description: "Red shoes",
+            ogImage: image.value,
+            twitterImage: "https://cdn.test/a.png",
+            ogImageWidth: 1200,
+            twitterCard: "summary_large_image",
+          }));
+          return () => h("p");
+        },
+      }),
+    );
+    app.provide(HEAD_KEY, head).provide(REQUEST_KEY, {
+      event: new Request("https://app.test/shop/shoes"),
+      headers: {},
+    });
+    await renderToString(app);
+
+    expect(head.resolve().title).toBe("Shoes");
+    expect(head.resolve().meta).toEqual([
+      { name: "description", content: "Red shoes" },
+      { property: "og:image", content: "https://app.test/cover.png" },
+      { name: "twitter:image", content: "https://cdn.test/a.png" },
+      { property: "og:image:width", content: "1200" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ]);
+    image.value = undefined;
+    expect(head.resolve().meta).not.toContainEqual(
+      expect.objectContaining({ property: "og:image" }),
+    );
   });
 });
 

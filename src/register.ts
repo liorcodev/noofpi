@@ -10,5 +10,7 @@
  * - `session`: the shape of the session on the server (`getSession()`, `sessionGuard()`, the `session` of a server
  *   middleware), so it is typed without a generic. `exposedSession`: what `session.expose` lets the browser see
  *   (`useSession()`, `routeGuard()`), default `session`
+ * - `envConfig`: what `useEnvConfig()` returns. Filled in by the `.noofpi/env-config.d.ts` that noofpi
+ *   generates from the config
  */
 export interface Register {}

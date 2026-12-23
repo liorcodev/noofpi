@@ -1,6 +1,7 @@
 import { validateCors, type CorsOptions } from "./cors";
 import { FETCH_MODES, type FetchMode } from "./fetch-mode";
 import { isHeaderName, isHeaderValue } from "./http";
+import { mergeRequestHeaders, resolveRequestHeaders } from "./request-headers";
 import { applyRouteSecurity, type RouteSecurityConfig } from "./security";
 
 /** Server cache and `Cache-Control` of the rendered pages of matching routes */
@@ -270,7 +271,16 @@ export function matchRouteRules(
       const { security, headers, cors, ...rest } = rules[pattern]!;
       Object.assign(merged, rest);
       // Security options are merged one by one, so a specific rule can change `csrf` and keep the broader rule's `csp`
-      if (security) merged.security = { ...merged.security, ...security };
+      if (security) {
+        const broader = merged.security?.requestHeaders;
+        merged.security = { ...merged.security, ...security };
+        // The header lists add up too: the specific rule decides only for the headers it lists
+        if (broader)
+          merged.security.requestHeaders = mergeRequestHeaders(
+            resolveRequestHeaders(broader),
+            resolveRequestHeaders(security.requestHeaders),
+          );
+      }
       // Headers too: a specific rule adds to the broader rule's headers (same name: the specific one wins)
       if (headers) merged.headers = { ...merged.headers, ...headers };
       if (cors !== undefined)

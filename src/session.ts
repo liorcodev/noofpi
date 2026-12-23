@@ -1,4 +1,5 @@
 import type { CookieJar, CookieOptions } from "./cookies";
+import { readEnv, type EnvLike } from "./env";
 import { importOptional } from "./optional";
 import type { Register } from "./register";
 import {
@@ -192,16 +193,6 @@ export function loadSecuregeer() {
   securegeer.catch(() => (securegeer = undefined));
   return securegeer;
 }
-
-type EnvLike = Record<string, unknown> | undefined | null;
-
-const readEnv = (env: EnvLike, name: string): string | undefined => {
-  const fromBinding = (env as Record<string, unknown> | undefined)?.[name];
-  if (typeof fromBinding === "string" && fromBinding) return fromBinding;
-  const fromProcess =
-    typeof process !== "undefined" ? process.env?.[name] : undefined;
-  return fromProcess || undefined;
-};
 
 let devSecret: string | undefined;
 

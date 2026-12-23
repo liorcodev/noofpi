@@ -64,11 +64,11 @@ export function cacheControl(rule: CacheRule): string {
   return parts.join(", ");
 }
 
-/** The key of a request's page: its URL, plus the values of the `vary` headers */
+/** The key of a request's page: its URL (with the origin, which a page may render), plus the values of the `vary` headers */
 export function cacheKey(url: URL, request: Request, vary: string[] = []) {
   const headers = vary
     .map((name) => name.toLowerCase())
     .sort()
     .map((name) => `${name}=${request.headers.get(name) ?? ""}`);
-  return [url.pathname + url.search, ...headers].join("\n");
+  return [url.origin + url.pathname + url.search, ...headers].join("\n");
 }

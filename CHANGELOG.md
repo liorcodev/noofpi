@@ -2,6 +2,24 @@
 
 All notable changes to noofpi are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [5.3.0] - 2026-12-23
+
+### Changed
+
+- The page cache of `routeRules` `cache` keeps a separate copy per origin, so a page that renders the request's origin is never served to another domain. Request headers a cached page renders still need to be listed in `cache.vary`.
+
+### Added
+
+- `envConfig` and `useEnvConfig()` (auto-imported): settings the server reads at request time, so they change without a rebuild. `envConfig: { apiKey: "", public: { gaId: "" } }` gives the defaults, and `NOOFPI_API_KEY` / `NOOFPI_PUBLIC_GA_ID` (a Workers binding, else `process.env`) replace them. Only `public` is sent to the browser; the other keys are `undefined` there. Values are strings and typed from the config. A static build has no server, so it keeps the values it was generated with. Also exports the `EnvConfig`, `EnvConfigValues` and `RegisteredEnvConfig` types.
+- `NOOFPI_DOOFPI_URL`: replaces `doofpi.url` at request time for `pfetch`, `sfetch` and `dfetch`, without a rebuild. `doofpi.url` stays required as the default.
+- A `/env-config` page in the playground to try `useEnvConfig()`.
+- `useSeoMeta(input)` (auto-imported): the description, Open Graph and Twitter tags as flat, typed names, instead of writing `meta` entries for `useHead`: `useSeoMeta({ title: "Shoes", ogTitle: "Shoes", ogImage: "/cover.png" })`. Only the tags you give are written, a path in `ogImage` / `twitterImage` becomes a full URL, and a getter reacts to data. Also exports the `SeoMetaInput` type.
+- `useRequestURL()`, `useRequestHeaders()` and `useRequest()` (auto-imported): the request during server rendering. `useRequestURL()` is the request URL on the server and the current location in the browser. `useRequestHeaders()` returns the request headers, `useRequestHeaders("user-agent")` one of them; `{}` / `undefined` in the browser. `useRequest()` is the incoming `Request`, unfiltered, and `undefined` in the browser.
+- `security.requestHeaders: { allow, block }`, also in `routeRules[...].security`: which headers `useRequestHeaders()` returns. `cookie` and `authorization` are blocked by default, `block` adds to them (`"*"` blocks everything) and `allow` wins over `block`. A route's lists apply on top of the global ones: they decide for the headers they list, the rest stays. Also exports the `RequestHeadersConfig` type.
+- `useLoadingIndicator(options?)` (auto-imported): returns `{ isLoading, progress, start, finish }` for a loading bar, so an app no longer needs its own `router.beforeEach` / `afterEach` / `onError` hooks: `const { isLoading } = useLoadingIndicator()` and `<NLoadingIndicator :loading="isLoading" />`. `isLoading` is `true` while a client navigation (its middleware and loader) and the `useAsyncData` / `useDoofpiFetch` fetches its page starts are under way, and `false` the moment they are done; the first page load, and a fetch started later (`refresh()`, a button), do not count. `progress` is simulated for a bar of your own: 0 when the work starts, creeping toward 90, then 100 when it is done. The `duration` option (default `2000`) sets how long the creep takes. The indicator is shared by the app and the first call's options are used. Also exports the `LoadingIndicator` and `UseLoadingIndicatorOptions` types.
+- `useRouteQuery(name, options?)` (auto-imported): a query parameter of the URL as a typed ref, for filters and pagination: `const page = useRouteQuery("page", { default: 1 })`. It follows the URL (links, Back / Forward) and assigning it navigates. The type comes from `default` (string, number, boolean or `string[]`) or from `codec` (`numberCodec`, `enumCodec`, `jsonCodec`, ...). The default is not written to the URL, `undefined` removes the parameter, and a value that cannot be decoded counts as not set. Changes replace the current history entry (`history: "push"` adds one), and several changes at once make one navigation. A page with a `loader` runs it again on a change; with `useAsyncData`, `watch` the ref and call `refresh()`. Also exports the `UseRouteQueryOptions` type.
+- `doofpi.rules`: rules for single endpoints, keyed by their dotted path in your routes and typed by them (a mistyped endpoint does not compile): `doofpi: { rules: { "files.upload": { security: { bodyLimit: 1024 * 1024 } } } }`. A rule applies to the endpoint on the API and on the pfetch proxy, so no `"/_noofpi/proxy/doofpi.files.upload"` key is needed, and takes `security`, `headers` and `cors`. It is server-only and cannot share a path with a `routeRules` entry. Also exports the `EndpointRule`, `EndpointRules` and `EndpointName` types.
+
 ## [5.2.0] - 2026-12-17
 
 ### Added
@@ -139,7 +157,7 @@ All notable changes to noofpi are documented here. The format follows [Keep a Ch
 
 ### Fixed
 
-- The `cloudflare-pages` preset no longer sends API and proxy requests to the `ASSETS` binding when the endpoint name looks like a file extension (`/_noofpi/proxy/doofpi.me.getMe`). Paths under `/_noofpi/` and the `doofpi` root are always handled by the app.
+- The `cloudflare-pages` preset no longer sends API and proxy requests to the `ASSETS` binding when the endpoint name looks like a file extension (`/_noofpi/proxy/doofpi.users.list`). Paths under `/_noofpi/` and the `doofpi` root are always handled by the app.
 - A util in `app/utils` that is only used in a template is auto-imported (`vueTemplate: true`) instead of compiling to `_ctx.name` and being `undefined` at runtime.
 - A failed first navigation (a `createError()` from a route middleware) no longer hangs the page when the client awaits the locale or devtools before mounting: the navigation is observed right away, and vue-router never settles a later `isReady()`.
 

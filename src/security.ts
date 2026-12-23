@@ -1,4 +1,11 @@
 import { validateCsp, type CspConfig } from "./csp";
+import {
+  DEFAULT_REQUEST_HEADERS,
+  mergeRequestHeaders,
+  resolveRequestHeaders,
+  type RequestHeadersConfig,
+  type ResolvedRequestHeaders,
+} from "./request-headers";
 
 export interface CsrfConfig {
   /** Extra origins (`https://app.example.com`) allowed to send state-changing requests to the API. The site's own origin is always allowed */
@@ -33,9 +40,15 @@ export interface SecurityConfig {
    * requests with another `Host` get a `400`. Not set by default: any host is accepted.
    */
   allowedHosts?: string[];
+  /**
+   * Which request headers `useRequestHeaders()` returns during server rendering. `cookie` and `authorization` are
+   * always blocked unless `allow` lists them.
+   */
+  requestHeaders?: RequestHeadersConfig;
 }
 
 export interface ResolvedSecurity {
+  requestHeaders: ResolvedRequestHeaders;
   csp?: CspConfig;
   headers: Record<string, string>;
   csrf: { allowedOrigins: string[]; publicOrigin?: string } | false;
@@ -162,6 +175,10 @@ export function resolveSecurity(input: SecurityConfig = {}): ResolvedSecurity {
     csrf: resolveCsrf(input.csrf),
     bodyLimit: resolveBodyLimit(input.bodyLimit),
     allowedHosts: resolveAllowedHosts(input.allowedHosts),
+    requestHeaders: mergeRequestHeaders(
+      DEFAULT_REQUEST_HEADERS,
+      resolveRequestHeaders(input.requestHeaders),
+    ),
   };
 }
 
@@ -175,6 +192,8 @@ export interface RouteSecurityConfig {
   csrf?: boolean | CsrfConfig;
   /** Request body limit in bytes of matching paths instead of the global one. `false` turns it off */
   bodyLimit?: number | false;
+  /** Applied on top of the global lists: it decides for the headers it lists, the global lists for the rest */
+  requestHeaders?: RequestHeadersConfig;
 }
 
 /** The security of one request: the global one with the matching route rule's options applied. Throws on invalid options */
@@ -191,6 +210,11 @@ export function applyRouteSecurity(
   if (rule.csrf !== undefined) result.csrf = resolveCsrf(rule.csrf);
   if (rule.bodyLimit !== undefined)
     result.bodyLimit = resolveBodyLimit(rule.bodyLimit);
+  if (rule.requestHeaders !== undefined)
+    result.requestHeaders = mergeRequestHeaders(
+      base?.requestHeaders ?? DEFAULT_REQUEST_HEADERS,
+      resolveRequestHeaders(rule.requestHeaders),
+    );
   return result;
 }
 

@@ -9,6 +9,8 @@ import {
   type RoutesForMode,
 } from "../src/runtime/doofpi-client";
 import { useDoofpiFetch } from "../src/runtime/doofpi-fetch";
+import { defineNoofpiConfig } from "../src/config";
+import type { EndpointName, EndpointRules } from "../src/endpoint-rules";
 
 const d = new Doofpi();
 // An output model gives the client its response type (without one it is `never`)
@@ -95,6 +97,23 @@ export function typeChecks() {
   assert<Equal<typeof remote2.data.value, { ok: boolean } | undefined>>();
   const viaDefault = useDoofpiFetch("k", (c) => c.auth.signin.write());
   assert<Equal<typeof viaDefault.data.value, { ok: boolean } | undefined>>();
+
+  // `doofpi.rules` is keyed by the dotted endpoint paths of the local and the remote routes
+  assert<Equal<EndpointName, "hello" | "auth.signin">>();
+  const rules: EndpointRules = {
+    hello: { headers: { "X-A": "1" } },
+    "auth.signin": { security: { bodyLimit: 1024 }, cors: true },
+  };
+  void rules;
+  defineNoofpiConfig({ doofpi: { rules: { hello: {} } } });
+  // @ts-expect-error not an endpoint of any registered routes
+  defineNoofpiConfig({ doofpi: { rules: { "auth.signup": {} } } });
+  // @ts-expect-error `auth` is a group of endpoints, not an endpoint
+  const group: EndpointRules = { auth: {} };
+  void group;
+  // @ts-expect-error a rule for an endpoint has no page options
+  const page: EndpointRules = { hello: { cache: false } };
+  void page;
 }
 
 describe("doofpi client routes types", () => {

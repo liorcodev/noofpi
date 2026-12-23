@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveConfig, toPublicConfig } from "../src/config";
+import { resolveConfig, toPublicConfig, toServerConfig } from "../src/config";
 
 describe("resolveConfig", () => {
   it("applies defaults", () => {
@@ -80,6 +80,60 @@ describe("resolveConfig", () => {
     expect(() => resolveConfig({ doofpi: { root: "/doofpi/" } })).toThrow(
       "doofpi.root",
     );
+  });
+});
+
+describe("doofpi.rules", () => {
+  const rule = { security: { bodyLimit: 1024 } };
+
+  it("applies an endpoint rule to its API path and its proxy path", () => {
+    const config = resolveConfig({
+      doofpi: { root: "/api", rules: { "auth.signin": rule } },
+    });
+    expect(Object.keys(config.endpointRules)).toEqual([
+      "/api.auth.signin",
+      "/_noofpi/proxy/api.auth.signin",
+    ]);
+    expect(toServerConfig(config).routeRules).toMatchObject({
+      "/api.auth.signin": rule,
+      "/_noofpi/proxy/api.auth.signin": rule,
+    });
+  });
+
+  it("keeps the rules out of the config the browser gets", () => {
+    const config = resolveConfig({ doofpi: { rules: { hello: rule } } });
+    expect(config.routeRules).toEqual({});
+    expect(toPublicConfig(config).routeRules).toEqual({});
+    expect(toPublicConfig(config).doofpi).not.toHaveProperty("rules");
+  });
+
+  it("rejects bad keys, options and values", () => {
+    const rules = (value: unknown) =>
+      resolveConfig({ doofpi: { rules: value as never } });
+    expect(() => rules([])).toThrow("doofpi.rules must be an object");
+    expect(() => rules({ "/doofpi.a": {} })).toThrow(
+      'doofpi.rules["/doofpi.a"]: the key must be the path of an endpoint',
+    );
+    expect(() => rules({ "a.*": {} })).toThrow("the key must be the path");
+    expect(() => rules({ "a..b": {} })).toThrow("the key must be the path");
+    expect(() => rules({ a: 1 })).toThrow(
+      'doofpi.rules["a"] must be an object',
+    );
+    expect(() => rules({ a: { cache: { maxAge: 1 } } })).toThrow(
+      'doofpi.rules["a"].cache is not supported',
+    );
+    expect(() => rules({ a: { security: { bodyLimit: -1 } } })).toThrow(
+      'doofpi.rules["a"]: security',
+    );
+  });
+
+  it("rejects an endpoint that routeRules already has a rule for", () => {
+    expect(() =>
+      resolveConfig({
+        routeRules: { "/doofpi.hello": {} },
+        doofpi: { rules: { hello: rule } },
+      }),
+    ).toThrow('routeRules["/doofpi.hello"] are the same path');
   });
 });
 

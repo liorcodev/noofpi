@@ -12,6 +12,8 @@ declare module "virtual:noofpi/config" {
     doofpi: DoofpiConfig;
     /** Whether sessions are on */
     session: boolean;
+    /** The defaults of `envConfig.public` */
+    envConfig: { public: Record<string, string> };
     /** `session.clearOn`: statuses of a doofpi call that end the session */
     clearOn?: { status: number[]; exclude: string[]; redirect?: string };
     devtools: boolean;

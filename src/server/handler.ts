@@ -4,7 +4,15 @@ import { buildCspHeader, generateNonce, injectNonce, usesNonce } from "../csp";
 import { isNoofpiError, toErrorData } from "../error";
 import { applyHead, resolveHead } from "../head";
 import { appendVary, modifyHeaders } from "../http";
-import { injectPayload, type PayloadData } from "../payload";
+import {
+  injectPayload,
+  injectRuntime,
+  type BrowserRuntime,
+  type PayloadData,
+} from "../payload";
+import { readDoofpiUrl, readEnvConfig } from "../env-config";
+import type { EnvLike } from "../env";
+import { filterRequestHeaders } from "../request-headers";
 import {
   isServerRendered,
   matchRedirect,
@@ -127,6 +135,8 @@ export function createHandler(options: HandlerOptions): Handler {
     let payload: PayloadData | undefined;
     let status = 200;
     let stream: StreamRenderResult | undefined;
+    const envConfig = readEnvConfig(mod.config.envConfig, env as EnvLike);
+    const doofpiUrl = readDoofpiUrl(mod.config.doofpi.url, env as EnvLike);
     const renderer =
       streaming && mod.renderStream ? mod.renderStream : mod.render;
     if (
@@ -140,10 +150,17 @@ export function createHandler(options: HandlerOptions): Handler {
       };
       const context: RenderContext = {
         origin: url.origin,
+        request,
+        requestHeaders: filterRequestHeaders(
+          request.headers,
+          security?.requestHeaders,
+        ),
         cookie: request.headers.get("cookie") ?? undefined,
         cookies,
         acceptLanguage: request.headers.get("accept-language") ?? undefined,
         session: scope.session?.exposed(),
+        envConfig,
+        doofpiUrl,
         fetch: async (input, init) => {
           const inner = new Request(input, init);
           const response = await handler(inner, env, scope.ctx);
@@ -199,6 +216,15 @@ export function createHandler(options: HandlerOptions): Handler {
       !options.prerender && usesNonce(csp) ? generateNonce() : undefined;
     // Only the shell gets nonces: scripts or styles inside rendered content must not be trusted
     if (nonce) shell = injectNonce(shell, nonce);
+    const runtime: BrowserRuntime = {};
+    if (Object.keys(envConfig.public).length) runtime.public = envConfig.public;
+    if (
+      doofpiUrl !== mod.config.doofpi.url &&
+      usesFetchMode(mod.config.doofpi.fetch, mod.config.routeRules, "dfetch")
+    )
+      runtime.doofpiUrl = doofpiUrl;
+    if (runtime.public || runtime.doofpiUrl)
+      shell = injectRuntime(shell, runtime);
     const headers = new Headers({ "Content-Type": "text/html; charset=utf-8" });
     if (csp && !options.prerender) {
       const [name, value] = buildCspHeader(csp, nonce);
@@ -387,7 +413,7 @@ export function createHandler(options: HandlerOptions): Handler {
     if (isProxy) {
       return watchStatus(
         await proxyRequest(request, {
-          base: doofpi.url!,
+          base: readDoofpiUrl(doofpi.url, env as EnvLike)!,
           root: doofpi.root,
           hook: mod.proxyHook,
           omitCookie: mod.config.session?.name,

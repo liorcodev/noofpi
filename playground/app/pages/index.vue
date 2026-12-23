@@ -17,6 +17,10 @@ const fail = () => {
       <nav class="mt-4 flex gap-4">
         <NoofpiLink to="/about">about</NoofpiLink>
         <NoofpiLink to="/users/42">user 42</NoofpiLink>
+        <NoofpiLink to="/query">useRouteQuery</NoofpiLink>
+        <a href="/request">request helpers</a>
+        <NoofpiLink to="/seo">useSeoMeta</NoofpiLink>
+        <NoofpiLink to="/env-config">useEnvConfig</NoofpiLink>
         <a href="/crash">crash (server)</a>
         <button type="button" @click="fail">crash (browser)</button>
       </nav>

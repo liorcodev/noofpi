@@ -5,6 +5,7 @@ import type { ResolvedSecurity } from "../security";
 import type { ResolvedHead, HeadConfig } from "../head";
 import type { PayloadData } from "../payload";
 import type { RouteRules } from "../route-rules";
+import type { EnvConfigValues, ResolvedEnvConfig } from "../env-config";
 import type {
   RegisteredSession,
   ResolvedSession,
@@ -31,10 +32,15 @@ export interface ServerConfig {
   routeRules?: RouteRules;
   security?: Partial<ResolvedSecurity>;
   session?: ResolvedSession;
+  envConfig?: ResolvedEnvConfig;
 }
 
 export interface RenderContext {
   origin: string;
+  /** The incoming request, what `useRequest()` returns */
+  request?: Request;
+  /** The headers `useRequestHeaders()` returns, already filtered by `security.requestHeaders` */
+  requestHeaders?: Record<string, string>;
   cookie?: string;
   /** The request's cookies; changes made while rendering are sent with the response */
   cookies: CookieJar;
@@ -42,6 +48,10 @@ export interface RenderContext {
   acceptLanguage?: string;
   /** The part of the session the browser may see (`session.expose`): what `useSession()` returns on the page */
   session?: SessionData;
+  /** What `useEnvConfig()` returns while rendering this request */
+  envConfig?: EnvConfigValues;
+  /** `doofpi.url` of this request (`NOOFPI_DOOFPI_URL` replaces the built one) */
+  doofpiUrl?: string;
   /** In-process fetch into the noofpi server (used for `lfetch` / `pfetch` during SSR) */
   fetch: ClientFetch;
   /** Ends the request's session (for `dfetch` / `sfetch` calls the server makes itself while rendering) */

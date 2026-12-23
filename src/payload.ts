@@ -31,12 +31,44 @@ export const isEmptyPayload = (payload: PayloadData) =>
   !payload.requests?.length;
 
 /** JSON in a `<script>` tag; `<` and line separators are escaped so the data cannot break out of it */
-export function serializePayload(payload: PayloadData): string {
-  const json = JSON.stringify(payload)
+function jsonScript(id: string, value: unknown): string {
+  const json = JSON.stringify(value)
     .replace(/</g, "\\u003c")
     .replace(/\u2028/g, "\\u2028")
     .replace(/\u2029/g, "\\u2029");
-  return `<script type="application/json" id="${PAYLOAD_ELEMENT_ID}">${json}</script>`;
+  return `<script type="application/json" id="${id}">${json}</script>`;
+}
+
+export function serializePayload(payload: PayloadData): string {
+  return jsonScript(PAYLOAD_ELEMENT_ID, payload);
+}
+
+export const RUNTIME_ELEMENT_ID = "__noofpi_runtime__";
+
+/** What the server knows at request time and the build does not */
+export interface BrowserRuntime {
+  public?: Record<string, string>;
+  /** Set when `dfetch` must call another URL than the built one */
+  doofpiUrl?: string;
+}
+
+/** Inserts the runtime values into `<head>`, so every page has them, also one the server does not render */
+export function injectRuntime(html: string, runtime: BrowserRuntime): string {
+  const script = jsonScript(RUNTIME_ELEMENT_ID, runtime);
+  return html.includes("</head>")
+    ? html.replace("</head>", () => script + "</head>")
+    : script + html;
+}
+
+/** Browser only: the values written by `injectRuntime`, `{}` without them (static hosting) */
+export function readRuntime(): BrowserRuntime {
+  const element = document.getElementById(RUNTIME_ELEMENT_ID);
+  if (!element) return {};
+  try {
+    return JSON.parse(element.textContent ?? "") as BrowserRuntime;
+  } catch {
+    return {};
+  }
 }
 
 /** Inserts the payload script before `</body>` (or at the end when there is none) */

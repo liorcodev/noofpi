@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { resolveConfig } from "../src/config";
+import { resolveConfig, toServerConfig } from "../src/config";
 import { resolveHead, applyHead } from "../src/head";
 import { isCrossSiteWrite, resolveSecurity } from "../src/security";
 import { createHandler } from "../src/server/handler";
@@ -183,6 +183,33 @@ describe("body limit and allowed hosts", () => {
     expect((await post("x".repeat(20))).status).toBe(413);
     expect((await post("x".repeat(20), "/doofpi/upload/a")).status).toBe(200);
     expect((await post("x".repeat(200), "/doofpi/tiny/a")).status).toBe(200);
+  });
+
+  it("lets doofpi.rules change the limit of one endpoint", async () => {
+    const config = toServerConfig(
+      resolveConfig({
+        security: { bodyLimit: 5, csrf: false },
+        doofpi: { rules: { "auth.signin": { security: { bodyLimit: 50 } } } },
+      }),
+    );
+    const doofpi = {
+      fetch: vi.fn(
+        async (request: Request) => new Response(await request.text()),
+      ),
+    };
+    const handler = createHandler({
+      load: async () => ({ config: { ...config, ssr: false }, doofpi }),
+      getTemplate: async () => "<html></html>",
+    });
+    const post = (path: string) =>
+      handler(
+        new Request(`https://site.com${path}`, {
+          method: "POST",
+          body: "x".repeat(20),
+        }),
+      );
+    expect((await post("/doofpi.auth.signin")).status).toBe(200);
+    expect((await post("/doofpi.hello")).status).toBe(413);
   });
 
   it("400s requests for hosts that are not allowed", async () => {
