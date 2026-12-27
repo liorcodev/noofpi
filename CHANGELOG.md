@@ -19,6 +19,10 @@ All notable changes to noofpi are documented here. The format follows [Keep a Ch
 - `useTranslatedSchema(schema)`: translates validation messages by `validation.<field>.<rule>`, else `validation.<rule>`, for `<NForm>` and `<NAuthForm>`.
 - `defineMessages` suggests Zod's issue codes (`too_small`, `invalid_format`, ...) as keys of `validation` and of its fields.
 
+### Fixed
+
+- Tests: the changed-cookie test no longer fails at random, and the request log test also passes with `bun test`.
+
 ## [5.3.1] - 2026-12-23
 
 ### Fixed

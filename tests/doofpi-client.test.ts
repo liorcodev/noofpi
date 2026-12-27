@@ -4,7 +4,7 @@ import {
   createDoofpiClients,
   type DoofpiClientConfig,
 } from "../src/runtime/doofpi-client";
-import { createRequestLog } from "../src/runtime/inspector";
+import { createRequestLog, snapshotEntries } from "../src/runtime/inspector";
 
 const json = () =>
   new Response('{"ok":true}', {
@@ -177,7 +177,8 @@ describe("createDoofpiClients", () => {
       globalThis.fetch = original;
     }
 
-    expect(log.list).toMatchObject([
+    // Plain copies: `bun test` cannot match against the reactive list
+    expect(snapshotEntries(log)).toMatchObject([
       {
         side: "server",
         mode: "lfetch",

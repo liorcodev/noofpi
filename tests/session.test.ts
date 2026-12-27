@@ -110,8 +110,16 @@ describe("session cookie", () => {
           () => {},
         );
         expect(foreign.handle.session.isEmpty).toBe(true);
+        // Not the last character: some of its bits can be ignored by base64
+        const at = value!.length - 5;
         const tampered = await roundTrip(
-          { config: resolved, cookie: value!.slice(0, -2) + "xx" },
+          {
+            config: resolved,
+            cookie:
+              value!.slice(0, at) +
+              (value![at] === "A" ? "B" : "A") +
+              value!.slice(at + 1),
+          },
           () => {},
         );
         expect(tampered.handle.session.isEmpty).toBe(true);
