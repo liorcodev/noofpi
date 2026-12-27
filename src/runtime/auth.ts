@@ -7,6 +7,7 @@ import {
   type DoofpiClient,
   type RoutesForMode,
 } from "./doofpi-client";
+import { handleFailure } from "./doofpi-errors";
 import { navigateTo } from "./navigate";
 import {
   safeDoofpi,
@@ -147,7 +148,13 @@ export function defineAuth<
     const refresh = async (
       options: SafeDoofpiCallbacks<U> & RetryOptions = {},
     ) => {
-      const { onSuccess, onError, finally: done, ...retry } = options;
+      const {
+        onSuccess,
+        onError,
+        errorTitle,
+        finally: done,
+        ...retry
+      } = options;
       const result = await safeDoofpi(() => config.user(userClient), {
         ...retryOf(retry),
         async onSuccess(data) {
@@ -156,7 +163,7 @@ export function defineAuth<
         },
         async onError(failure) {
           user.value = null;
-          await onError?.(failure);
+          await handleFailure(failure, { onError, errorTitle });
         },
         finally: done,
       });
@@ -189,7 +196,7 @@ export function defineAuth<
           },
           async onError(failure) {
             error.value = failure;
-            await callbacks.onError?.(failure);
+            await handleFailure(failure, callbacks);
           },
           finally: callbacks.finally,
         });
@@ -208,7 +215,8 @@ export function defineAuth<
           () => config.signIn(client, credentials),
           options,
           async () => {
-            await refresh();
+            // The sign-in worked, so a user that cannot be loaded is not reported
+            await refresh({ onError: () => {} });
           },
           () => {
             const wanted = route?.query[REDIRECT_PARAM];

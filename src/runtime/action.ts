@@ -1,5 +1,6 @@
 import { ref, shallowRef, type Ref } from "vue";
 import type { DoofpiClientError } from "doofpi";
+import { handleFailure } from "./doofpi-errors";
 import { invalidateData } from "./invalidate";
 import type { RetryOptions } from "./retry";
 import {
@@ -57,7 +58,7 @@ export function useDoofpiAction<T>(
       },
       async onError(failure) {
         error.value = failure;
-        await options.onError?.(failure);
+        await handleFailure(failure, options);
       },
       finally: options.finally,
     }).finally(() => {

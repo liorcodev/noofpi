@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { z } from "zod";
 import { createCookieJar } from "../src/cookies";
 import {
   formatMessage,
@@ -15,6 +16,7 @@ import {
   createI18n,
   defineMessages,
   type LocaleMessages,
+  type ValidationCode,
 } from "../src/runtime/i18n";
 import { i18nTypes } from "../src/vite/types";
 
@@ -59,6 +61,17 @@ export function typeChecks() {
   }) satisfies LocaleMessages<typeof en>;
   // @ts-expect-error a locale must have every key of the default one
   defineMessages({ hello: "" }) satisfies LocaleMessages<typeof en>;
+  const rules = defineMessages({
+    validation: {
+      too_small: "At least {minimum}",
+      password: { mismatch: "No match" },
+    },
+  });
+  // the code hints keep the literal texts
+  rules.validation.too_small satisfies "At least {minimum}";
+  defineMessages({ validation: "a plain message" });
+  // every code of Zod is suggested
+  (code: z.core.$ZodIssue["code"]) => code satisfies ValidationCode;
   return he;
 }
 

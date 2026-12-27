@@ -17,6 +17,7 @@ import {
 } from "vue-router";
 import type { AsyncDataError } from "../payload";
 import { toError, type NoofpiPayloadState } from "./async-data";
+import { handleFailure } from "./doofpi-errors";
 import { LOADER_INVALIDATE_KEY, registerRefresh } from "./invalidate";
 
 export interface LoaderContext {
@@ -30,6 +31,10 @@ export type PageLoader<T> = (context: LoaderContext) => T | Promise<T>;
 
 export interface PageDefinition<T> {
   loader: PageLoader<T>;
+  /** Runs in the browser when the loader fails. Without it the global error handler runs (see `defineErrorPlugin`) */
+  onError?: (error: AsyncDataError) => unknown;
+  /** Title for the global error handler (a message key or plain text) */
+  errorTitle?: string;
 }
 
 /**
@@ -100,9 +105,18 @@ export function installLoaders(
   options: {
     payload: NoofpiPayloadState;
     run: <T>(to: RouteLocationNormalized, call: () => T) => T;
+    /** Errors are reported once this settled, so one of the server render does not break hydration */
+    rendered?: Promise<void>;
   },
 ): Loaders {
-  const { payload, run } = options;
+  const { payload, run, rendered = Promise.resolve() } = options;
+  function report(to: RouteLocationNormalized, entry: LoaderEntry): void {
+    const failed = entry.error;
+    if (payload.server || !failed) return;
+    const page = to.matched[to.matched.length - 1]?.meta.page as
+      PageDefinition<unknown> | undefined;
+    void rendered.then(() => handleFailure(failed, page));
+  }
   const state: LoaderState = {
     current: shallowRef(),
     pending: ref(false),
@@ -111,7 +125,9 @@ export function installLoaders(
       if (!loaderOf(route)) return;
       state.pending.value = true;
       try {
-        state.current.value = await execute(route);
+        const entry = await execute(route);
+        state.current.value = entry;
+        report(route, entry);
       } finally {
         state.pending.value = false;
       }
@@ -167,8 +183,11 @@ export function installLoaders(
     const key = loaderKey(to);
     const entry = results.get(key);
     results.delete(key);
-    if (entry) state.current.value = entry;
-    else if (state.current.value?.key !== key) state.current.value = undefined;
+    if (entry) {
+      state.current.value = entry;
+      report(to, entry);
+    } else if (state.current.value?.key !== key)
+      state.current.value = undefined;
   });
   router.onError(() => results.clear());
   if (!payload.server) registerRefresh(LOADER_INVALIDATE_KEY, state.refresh);

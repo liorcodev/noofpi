@@ -18,6 +18,8 @@ export interface PayloadData {
 export interface AsyncDataError {
   message: string;
   status?: number;
+  /** The translation key the API sent in `details.key` */
+  details?: { key: string };
 }
 
 export const PAYLOAD_ELEMENT_ID = "__noofpi_payload__";

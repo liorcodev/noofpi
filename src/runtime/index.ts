@@ -30,6 +30,17 @@ export type {
   SafeDoofpiOptions,
   SafeDoofpiResult,
 } from "./safe-doofpi";
+export {
+  defineErrorPlugin,
+  onDoofpiError,
+  useErrorMessage,
+  useTranslatedSchema,
+} from "./doofpi-errors";
+export type {
+  DoofpiErrorHandler,
+  ErrorText,
+  ReportedError,
+} from "./doofpi-errors";
 export { callWithRetry } from "./retry";
 export type { RetryOptions } from "./retry";
 export { useDoofpiAction } from "./action";
@@ -41,6 +52,7 @@ export type { ErrorKind } from "../classify-error";
 export type { DoofpiImage, UseDoofpiImageOptions } from "./doofpi-image";
 export { useDoofpiForm } from "./form";
 export type { DoofpiForm, SubmitResult, UseDoofpiFormOptions } from "./form";
+export { useScrollToFirstError } from "./scroll-to-error";
 export {
   FORM_ERROR_KEY,
   errorsFromFailure,

@@ -204,6 +204,7 @@ export function createNoofpiApp(ctx: NoofpiAppContext): {
   // After the middleware guard (`beforeEach`): a page's loader only runs for a navigation that was not redirected or aborted
   const loaders = installLoaders(router, {
     payload,
+    rendered: firstRender,
     run: (to, call) => {
       // `useDoofpi()` in the loader gets the client of the page it loads, also for a prefetch (no navigation in progress)
       const previous = clients.pending;

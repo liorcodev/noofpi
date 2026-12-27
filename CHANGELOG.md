@@ -2,6 +2,23 @@
 
 All notable changes to noofpi are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [5.4.0] - 2026-12-27
+
+### Changed
+
+- `toDoofpiError` no longer attaches the upstream error to the response (it is kept as `cause`). Below status 500 it passes on the API's `issues` and `details.key`, and without `messages` or `fallback` it now answers with the API's message instead of `"Unexpected error"`.
+- `useDoofpiForm` and `errorsFromFailure` show the `issues` of any 4xx status as field errors (before: only 400). With `i18n`, `useDoofpiForm` translates them.
+
+### Added
+
+- One global handler for failed calls without their own `onError` (`safeDoofpi`, `useDoofpiAction`, `useDoofpiForm`, `defineAuth`, `useAsyncData` and loaders). It runs in the browser only, and nothing changes until you set one with `defineErrorPlugin(({ title, description }, error) => ...)` or `onDoofpiError()`.
+- `errorTitle` on those calls (and on `definePage`): the title the handler gets, as a message key or plain text. `useDoofpiForm`, `useAsyncData` and `definePage` also take `onError`.
+- `useDoofpiForm` takes `scrollToError`: after a submit with field errors, it scrolls to the first invalid field.
+- `useScrollToFirstError()` (auto-imported): the same scroll for any other form, e.g. `<NForm @error="scrollToFirstError">`.
+- `useErrorMessage()`: with `i18n`, the message of the API's `details.key`, else `errors.status.<status>`, else `errors.generic`; without it, the error's message.
+- `useTranslatedSchema(schema)`: translates validation messages by `validation.<field>.<rule>`, else `validation.<rule>`, for `<NForm>` and `<NAuthForm>`.
+- `defineMessages` suggests Zod's issue codes (`too_small`, `invalid_format`, ...) as keys of `validation` and of its fields.
+
 ## [5.3.1] - 2026-12-23
 
 ### Fixed

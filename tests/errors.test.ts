@@ -1,6 +1,16 @@
 import { DoofpiClientError, DoofpiError } from "doofpi";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createApp } from "vue";
+import { z } from "zod";
 import { classifyError } from "../src/classify-error";
+import { createCookieJar } from "../src/cookies";
+import {
+  defineErrorPlugin,
+  onDoofpiError,
+  useTranslatedSchema,
+} from "../src/runtime/doofpi-errors";
+import { useDoofpiForm } from "../src/runtime/form";
+import { createI18n, I18N_KEY } from "../src/runtime/i18n";
 import { safeDoofpi } from "../src/runtime/safe-doofpi";
 import { toDoofpiError } from "../src/server/to-doofpi-error";
 
@@ -116,5 +126,136 @@ describe("toDoofpiError", () => {
     expect(toDoofpiError(new TypeError("fetch failed")).status).toBe(503);
     expect(toDoofpiError(timeout()).status).toBe(503);
     expect(toDoofpiError(new Error("boom")).status).toBe(500);
+  });
+
+  it("passes on the message, issues and details.key below 500, never the upstream error", () => {
+    const issues = [
+      { code: "custom", path: ["name"], message: "Taken" },
+    ] as any;
+    const upstream = (status: number) =>
+      new DoofpiClientError({
+        message: "Taken",
+        status,
+        issues,
+        details: { key: "errors.taken", reason: "private" },
+      });
+    const known = toDoofpiError(upstream(409));
+    expect([known.message, known.issues, known.details, known.error]).toEqual([
+      "Taken",
+      issues,
+      { key: "errors.taken" },
+      undefined,
+    ]);
+    const broken = toDoofpiError(upstream(500));
+    expect([broken.message, broken.issues, broken.details]).toEqual([
+      "Unexpected error",
+      undefined,
+      undefined,
+    ]);
+  });
+});
+
+describe("global error handler", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const fail =
+    (status: number, extra: object = {}) =>
+    () =>
+      Promise.reject(
+        new DoofpiClientError({ message: "Plain text", status, ...extra }),
+      );
+
+  const messages = {
+    errors: {
+      taken: "Nom pris",
+      generic: "Erreur",
+      status: { 401: "Connectez-vous" },
+    },
+    validation: {
+      too_small: "Au moins {minimum}",
+      name: { taken: "Ce nom est pris" },
+    },
+    titles: { save: "Échec" },
+  };
+
+  /** An app with `i18n` and the plugin, as a browser would run it */
+  const setup = () => {
+    vi.stubGlobal("window", {});
+    const app = createApp({});
+    app.provide(
+      I18N_KEY,
+      createI18n({
+        config: { locales: ["fr"], defaultLocale: "fr" },
+        catalog: { fr: messages },
+        locale: "fr",
+        cookies: createCookieJar({}),
+      }),
+    );
+    const shown: object[] = [];
+    defineErrorPlugin((text) => shown.push(text))({
+      app,
+      router: {} as any,
+      server: false,
+    });
+    return { app, shown };
+  };
+
+  it("runs only for calls without their own onError", async () => {
+    vi.stubGlobal("window", {});
+    const seen: unknown[] = [];
+    const remove = onDoofpiError((error, title) =>
+      seen.push([error.status, title]),
+    );
+    await safeDoofpi(fail(403), { errorTitle: "Delete failed" });
+    await safeDoofpi(fail(404), { onError: () => {} });
+    remove();
+    await safeDoofpi(fail(403));
+    expect(seen).toEqual([[403, "Delete failed"]]);
+  });
+
+  it("shows details.key, then the status text, then the generic one", async () => {
+    const { shown } = setup();
+    await safeDoofpi(fail(401, { details: { key: "errors.taken" } }), {
+      errorTitle: "titles.save",
+    });
+    await safeDoofpi(fail(401));
+    await safeDoofpi(fail(418), { errorTitle: "Plain title" });
+    expect(shown).toEqual([
+      { title: "Échec", description: "Nom pris" },
+      { title: "Connectez-vous" },
+      { title: "Plain title", description: "Erreur" },
+    ]);
+  });
+
+  it("translates schema and server issues by field and rule", async () => {
+    const { app, shown } = setup();
+    const schema = z.object({ name: z.string().min(2, "Too short") });
+    const form = app.runWithContext(() =>
+      useDoofpiForm(schema, {
+        initial: { name: "a" },
+        onSubmit: fail(409, {
+          issues: [
+            {
+              code: "custom",
+              path: ["name"],
+              message: "Taken",
+              params: { rule: "taken" },
+            },
+          ],
+        }),
+      }),
+    );
+    await form.submit();
+    expect(form.errors.value).toEqual({ name: ["Au moins 2"] });
+    form.values.name = "abc";
+    await form.submit();
+    expect(form.errors.value).toEqual({ name: ["Ce nom est pris"] });
+    // Field errors show under their fields, so without an `errorTitle` there is nothing more to show
+    expect(shown).toEqual([]);
+  });
+
+  it("leaves a schema as it is without i18n", () => {
+    const schema = z.string().min(2, "Too short");
+    expect(useTranslatedSchema(schema)).toBe(schema);
   });
 });

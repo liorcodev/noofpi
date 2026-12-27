@@ -1,8 +1,9 @@
 import { createClient, DoofpiClientError } from "doofpi";
 import Doofpi from "doofpi";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { useDoofpiForm } from "../src/runtime/form";
+import { useScrollToFirstError } from "../src/runtime/scroll-to-error";
 import { errorsFromFailure, issuesToErrors, validate } from "../src/validation";
 
 const schema = z.object({
@@ -26,18 +27,20 @@ describe("validation", () => {
     });
   });
 
-  it("maps only 400 failures with issues", () => {
+  it("maps only 4xx failures with issues", () => {
     const issues = [{ path: ["name"], message: "bad" }] as any;
-    expect(
-      errorsFromFailure(
-        new DoofpiClientError({ message: "x", status: 400, issues }),
-      ),
-    ).toEqual({ name: ["bad"] });
+    for (const status of [400, 409])
+      expect(
+        errorsFromFailure(
+          new DoofpiClientError({ message: "x", status, issues }),
+        ),
+      ).toEqual({ name: ["bad"] });
     expect(
       errorsFromFailure(
         new DoofpiClientError({ message: "x", status: 500, issues }),
       ),
     ).toBeUndefined();
+    expect(errorsFromFailure({ status: 409, issues: [] })).toBeUndefined();
     expect(errorsFromFailure(new Error("net"))).toBeUndefined();
     expect(issuesToErrors(undefined)).toEqual({});
   });
@@ -98,5 +101,61 @@ describe("useDoofpiForm", () => {
     form.reset();
     expect(form.values.name).toBe("ab");
     expect(form.failure.value).toBeNull();
+  });
+});
+
+describe("scrolling to the first invalid field", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function stubPage() {
+    const scrollIntoView = vi.fn();
+    vi.stubGlobal("document", {
+      querySelector: () => ({ scrollIntoView }),
+    });
+    return scrollIntoView;
+  }
+
+  const fail = (status: number) => async () => {
+    throw new DoofpiClientError({
+      message: "x",
+      status,
+      issues: [{ path: ["name"], message: "taken" }] as any,
+    });
+  };
+
+  it("scrolls with useScrollToFirstError", async () => {
+    const scrollIntoView = stubPage();
+    await useScrollToFirstError()();
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+  });
+
+  it("scrolls on schema and server field errors with scrollToError", async () => {
+    const scrollIntoView = stubPage();
+    const form = useDoofpiForm(schema, {
+      initial: { name: "", tags: [] },
+      onSubmit: fail(409),
+      scrollToError: true,
+    });
+    await form.submit();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    form.values.name = "ab";
+    await form.submit();
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not scroll without scrollToError or on other failures", async () => {
+    const scrollIntoView = stubPage();
+    await useDoofpiForm(schema, {
+      initial: { name: "", tags: [] },
+      onSubmit: fail(409),
+    }).submit();
+    await useDoofpiForm(schema, {
+      initial: { name: "ab", tags: [] },
+      onSubmit: fail(500),
+      scrollToError: true,
+    }).submit();
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });

@@ -8,6 +8,13 @@ import { DoofpiClientError } from "doofpi";
  */
 export type ErrorKind = "client" | "network" | "unknown";
 
+/** The translation key an API sends in `details.key` */
+export function errorKey(error: unknown): string | undefined {
+  const key = (error as { details?: { key?: unknown } } | null | undefined)
+    ?.details?.key;
+  return typeof key === "string" ? key : undefined;
+}
+
 export function classifyError(error: unknown): ErrorKind {
   if (error instanceof DoofpiClientError) return "client";
   if (

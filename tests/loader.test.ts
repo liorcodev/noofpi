@@ -15,6 +15,7 @@ import {
 } from "../src/runtime/loader";
 import { linkPrefetchTarget } from "../src/runtime/prefetch";
 import { createRoutes } from "../src/runtime/routes";
+import { onDoofpiError } from "../src/runtime/doofpi-errors";
 
 const Plain = defineComponent({ render: () => h("main") });
 
@@ -146,6 +147,31 @@ describe("page loaders", () => {
     await router.push("/a");
     await loaders.state.refresh();
     expect(loaders.state.current.value?.data).toBe(2);
+  });
+
+  it("report a failed load with the page's title, in the browser only", async () => {
+    vi.stubGlobal("window", {});
+    const seen: unknown[] = [];
+    const remove = onDoofpiError((error, title) =>
+      seen.push([error.details, title]),
+    );
+    const page = definePage({
+      errorTitle: "Load failed",
+      loader: () => {
+        throw Object.assign(new Error("nope"), {
+          name: "DoofpiClientError",
+          details: { key: "errors.gone" },
+        });
+      },
+    });
+    for (const server of [true, false]) {
+      const { router } = setup({ "/app/pages/a.vue": page }, state(server));
+      await router.push("/a");
+      await Promise.resolve();
+    }
+    expect(seen).toEqual([[{ key: "errors.gone" }, "Load failed"]]);
+    remove();
+    vi.unstubAllGlobals();
   });
 
   it("prefetch runs the loader ahead of the navigation, which then reuses the result", async () => {

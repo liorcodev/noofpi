@@ -81,12 +81,37 @@ export type LocaleMessages<T> = {
   [K in keyof T]: T[K] extends string ? string : LocaleMessages<T[K]>;
 };
 
+/** The issue codes of Zod, suggested by the editor as keys of `validation` and of its fields */
+export type ValidationCode =
+  | "invalid_type"
+  | "too_small"
+  | "too_big"
+  | "invalid_format"
+  | "invalid_value"
+  | "not_multiple_of"
+  | "unrecognized_keys"
+  | "invalid_union"
+  | "invalid_key"
+  | "invalid_element"
+  | "custom";
+
+type CodeMessages = { [K in ValidationCode]?: string };
+
+// Field names and custom rules are free text, so any other key is allowed too
+interface FieldMessages {
+  [fieldOrRule: string]: string | (FieldMessages & CodeMessages);
+}
+
 /**
  * Identity function that keeps the message texts as literal types, so `t("hello", { name })` knows its params:
  * `export default defineMessages({ hello: "Hi {name}" })`. Make other locales follow the default one with
  * `satisfies LocaleMessages<typeof en>`.
  */
-export function defineMessages<const T extends Messages>(messages: T): T {
+export function defineMessages<
+  const T extends Messages & {
+    validation?: string | (FieldMessages & CodeMessages);
+  },
+>(messages: T): T {
   return messages;
 }
 

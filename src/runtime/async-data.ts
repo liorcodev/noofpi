@@ -1,12 +1,16 @@
 import {
+  getCurrentInstance,
   inject,
+  onMounted,
   onServerPrefetch,
   ref,
   type InjectionKey,
   type Ref,
 } from "vue";
+import { errorKey } from "../classify-error";
 import { isNoofpiError } from "../error";
 import type { AsyncDataError, PayloadData } from "../payload";
+import { handleFailure } from "./doofpi-errors";
 import { registerRefresh } from "./invalidate";
 import { LOADING_KEY } from "./loading";
 import { callWithRetry, type RetryOptions } from "./retry";
@@ -23,6 +27,10 @@ export const PAYLOAD_KEY: InjectionKey<NoofpiPayloadState> =
 export interface UseAsyncDataOptions extends RetryOptions {
   /** Fetch during SSR and transfer the result to the browser (default: `true`). `false` fetches in the browser only. */
   server?: boolean;
+  /** Runs in the browser when the fetch fails. Without it the global error handler runs (see `defineErrorPlugin`) */
+  onError?: (error: AsyncDataError) => unknown;
+  /** Title for the global error handler (a message key or plain text) */
+  errorTitle?: string;
 }
 
 export interface AsyncData<T> {
@@ -43,14 +51,16 @@ export function toError(error: unknown, server = false): AsyncDataError {
     message?: unknown;
     status?: unknown;
   };
+  const hidden = server && !isNoofpiError(error) && !isDoofpiClientError(error);
+  const key = hidden ? undefined : errorKey(error);
   return {
-    message:
-      server && !isNoofpiError(error) && !isDoofpiClientError(error)
-        ? "Internal Server Error"
-        : typeof message === "string"
-          ? message
-          : String(error),
+    message: hidden
+      ? "Internal Server Error"
+      : typeof message === "string"
+        ? message
+        : String(error),
     ...(typeof status === "number" ? { status } : {}),
+    ...(key ? { details: { key } } : {}),
   };
 }
 
@@ -88,6 +98,7 @@ export function useAsyncData<T>(
       data.value = await callWithRetry(() => handler(), options);
     } catch (e) {
       error.value = toError(e, payload.server);
+      if (!payload.server) await handleFailure(error.value, options);
     } finally {
       pending.value = false;
       done?.();
@@ -104,6 +115,10 @@ export function useAsyncData<T>(
     }
   } else if (!hydrated) {
     void refresh();
+  } else if (error.value && getCurrentInstance()) {
+    // An error of the server render is reported once mounted, so hydration matches
+    const failed = error.value;
+    onMounted(() => handleFailure(failed, options));
   }
   if (!payload.server) registerRefresh(key, refresh);
 

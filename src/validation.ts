@@ -47,12 +47,14 @@ export function validate<T>(
 }
 
 /**
- * The field errors of a doofpi input validation failure (a `DoofpiClientError` with status 400 and `issues`), or
+ * The field errors of a failure the API blames on fields (a `DoofpiClientError` with a 4xx status and `issues`), or
  * `undefined` for any other failure
  */
 export function errorsFromFailure(failure: unknown): FormErrors | undefined {
   if (typeof failure !== "object" || failure === null) return undefined;
   const { status, issues } = failure as { status?: unknown; issues?: unknown };
-  if (status !== 400 || !Array.isArray(issues)) return undefined;
+  if (typeof status !== "number" || status < 400 || status >= 500)
+    return undefined;
+  if (!Array.isArray(issues) || !issues.length) return undefined;
   return issuesToErrors(issues);
 }

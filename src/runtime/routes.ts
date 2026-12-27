@@ -45,8 +45,10 @@ export function createRoutes(
       // The page's `definePage()` export is read once the module is imported, which the router awaits before it resolves a navigation
       component: async () => {
         const module = await importPage();
-        meta.loader = (module as { page?: { loader?: unknown } } | undefined)
-          ?.page?.loader;
+        const page = (module as { page?: { loader?: unknown } } | undefined)
+          ?.page;
+        meta.loader = page?.loader;
+        meta.page = page;
         return module;
       },
       meta,
