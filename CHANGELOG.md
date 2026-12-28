@@ -2,6 +2,12 @@
 
 All notable changes to noofpi are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [5.4.1] - 2026-12-29
+
+### Changed
+
+- Updated `securegeer` to `^2.0.0`.
+
 ## [5.4.0] - 2026-12-27
 
 ### Changed
