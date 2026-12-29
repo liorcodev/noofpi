@@ -225,6 +225,49 @@ describe("routeRules cache", () => {
     expect(render).toHaveBeenCalledTimes(2);
   });
 
+  it("does not share a page rendered with a visitor's cookie or authorization", async () => {
+    const { handler, render } = setup({ routeRules: rules });
+    for (const headers of [
+      { cookie: "auth=alice" },
+      { authorization: "Bearer alice" },
+    ] as Record<string, string>[]) {
+      const response = await handler(get("/cached", { headers }));
+      expect(response.headers.get("x-noofpi-cache")).toBe("BYPASS");
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+    }
+    const stranger = await handler(get("/cached"));
+    expect(stranger.headers.get("x-noofpi-cache")).toBe("MISS");
+    expect(render).toHaveBeenCalledTimes(3);
+  });
+
+  it("caches per value of a cookie that vary lists", async () => {
+    const { handler } = setup({
+      routeRules: { "/cached": { cache: { maxAge: 10, vary: ["Cookie"] } } },
+    });
+    const ask = async (cookie: string) =>
+      (await handler(get("/cached", { headers: { cookie } }))).headers.get(
+        "x-noofpi-cache",
+      );
+    expect(await ask("theme=dark")).toBe("MISS");
+    expect(await ask("theme=dark")).toBe("HIT");
+    expect(await ask("theme=light")).toBe("MISS");
+  });
+
+  it("keeps CDNs away from a page that varies by cookie", async () => {
+    for (const server of [true, false]) {
+      const { handler } = setup({
+        routeRules: {
+          "/cached": { cache: { maxAge: 10, vary: ["Cookie"], server } },
+        },
+      });
+      const response = await handler(
+        get("/cached", { headers: { cookie: "auth=alice" } }),
+      );
+      expect(response.headers.get("cache-control")).toBe("private, max-age=10");
+      expect(response.headers.get("vary")).toBe("Cookie");
+    }
+  });
+
   it("never stores a page that sets a cookie or is not a success", async () => {
     const { handler, render } = setup(
       { routeRules: rules },

@@ -1,6 +1,7 @@
 import { hasInjectionContext, inject } from "vue";
 import { START_LOCATION, type RouteLocationNormalized } from "vue-router";
 import {
+  isLocalPath,
   parseRedirectTarget,
   withRedirectParam,
   type RedirectTarget,
@@ -73,10 +74,6 @@ export interface RouteGuardSessionContext<
 // hoisted, so `routeGuard()` called at the top level of a middleware file still finds them.
 function toList(value: string | string[] | undefined): string[] {
   return value === undefined ? [] : Array.isArray(value) ? value : [value];
-}
-
-function isPath(value: string): boolean {
-  return value.startsWith("/") && !value.startsWith("//");
 }
 
 /**
@@ -184,7 +181,7 @@ export function routeGuard<T extends SessionData = RegisteredExposedSession>(
       return forbidden.external ? leave(forbidden.to) : forbidden.to;
     if (isGuestPage && signedIn) {
       const wanted = to.query[param];
-      if (typeof wanted === "string" && isPath(wanted)) return wanted;
+      if (isLocalPath(wanted)) return wanted;
       return authenticated.external
         ? leave(authenticated.to)
         : authenticated.to;

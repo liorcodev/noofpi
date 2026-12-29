@@ -6,6 +6,19 @@ export type RedirectTarget = string | { to: string; external?: boolean };
 
 const ABSOLUTE_URL = /^https?:\/\//i;
 
+/**
+ * A path inside this app, for values a visitor controls (`?redirect=`). Browsers read `//host` and `/\host` as another
+ * site, and drop tabs and newlines first, so `\` and control characters are refused anywhere
+ */
+export function isLocalPath(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.startsWith("/") &&
+    !value.startsWith("//") &&
+    !/[\\\x00-\x1f\x7f]/.test(value)
+  );
+}
+
 /** An app path (`/signin`, never `//host`) or an absolute `http(s)` URL */
 export function isRedirectTarget(value: unknown): value is string {
   return (

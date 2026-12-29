@@ -160,6 +160,14 @@ describe("matchRedirect", () => {
     });
     expect(matchRedirect(rules, "/other")).toBeUndefined();
   });
+
+  it("stays on this site when the kept rest starts with extra slashes", () => {
+    const stripped: RouteRules = { "/old/**": { redirect: "/**" } };
+    expect(matchRedirect(stripped, "/old//a//evil.test")?.to).toBe(
+      "/a//evil.test",
+    );
+    expect(matchRedirect(stripped, "/old")?.to).toBe("/");
+  });
 });
 
 describe("corsHeaders", () => {

@@ -55,9 +55,13 @@ export interface SessionGuardOptions<
    * looked at, and only for a session that `allow`s. Needs `role`
    */
   roles?: RoleRules;
-  /** Where a browser asking for a page is sent when its role is not enough. Default: `authenticated`. Others, and without either, get a `403` */
+  /** Where a browser asking for a page is sent when its role is not enough. Others, and without it, get a `403` */
   forbidden?: string;
-  /** Where a signed-in browser asking for a page is sent when `forbidden` is not set and its role is not enough, like `routeGuard()`'s */
+  /**
+   * The same as `forbidden`, which wins when both are set
+   *
+   * @deprecated Use `forbidden`. It will be removed from `sessionGuard()` in v6; `routeGuard()` keeps its `authenticated`
+   */
   authenticated?: string;
 }
 

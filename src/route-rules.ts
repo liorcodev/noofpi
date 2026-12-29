@@ -13,7 +13,11 @@ export interface CacheRule {
    * background (stale-while-revalidate). Default: `0`
    */
   swr?: number;
-  /** Request headers (`["accept-language"]`) that make separate cache entries. Never cached per cookie unless you list `cookie` */
+  /**
+   * Request headers (`["accept-language"]`) that make separate cache entries, sent as `Vary`. A request with a `Cookie`
+   * or `Authorization` header is rendered for that visitor and not cached, unless the header is listed here. Listing one
+   * of those two sends `Cache-Control: private`, so a CDN does not keep the page
+   */
   vary?: string[];
   /** Keep rendered pages in the server's memory (default `true`). `false` only sends `Cache-Control`, for a CDN or the browser */
   server?: boolean;
@@ -309,7 +313,9 @@ export function matchRedirect(
   if (!to.endsWith("/**")) return { to, status };
   // `/blog/**` -> `/articles/**`: what followed the pattern's base is kept
   const rest = pathname.slice(pattern.length - "/**".length);
-  return { to: to.slice(0, -3) + rest, status };
+  // A visitor writes the rest, so with `to: "/**"` it must not turn the path into `//host`
+  const target = (to.slice(0, -3) + rest).replace(/^\/{2,}/, "/");
+  return { to: target || "/", status };
 }
 
 /** The routeRules without their server-only options, safe to send to the browser */

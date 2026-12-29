@@ -2,6 +2,19 @@
 
 All notable changes to noofpi are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [5.5.0] - 2026-12-29
+
+### Deprecated
+
+- `authenticated` in `sessionGuard()`: it does the same as `forbidden`, so use `forbidden`. It keeps working until v6. `authenticated` in `routeGuard()` is not deprecated.
+
+### Security
+
+- Fixed an open redirect: `routeGuard` sent a signed-in visitor of a `guestOnly` page to another site for `?redirect=/\host` (also with a tab between the slashes). `routeGuard` and `useAuth().signIn` now share one check, which refuses `//host`, `\` and control characters.
+- Fixed an open redirect in wildcard `routeRules` redirects: with `{ "/old/**": { redirect: "/**" } }`, `/old//a//host` redirected to another site. The same rule now sends `/old` to `/` instead of back to itself.
+- Fixed `routeRules` `cache` serving one visitor's page to others when the login used a cookie or `Authorization` header other than the `noofpi` session. A request with either header is now rendered for that visitor and not cached, unless `cache.vary` lists the header. Visitors with any cookie (analytics, language) no longer get cached pages.
+- A `cache` rule whose `vary` lists `cookie` or `authorization` now sends `Cache-Control: private`, so a CDN cannot hand one visitor's page to another. Cached pages also send their `vary` headers as `Vary`.
+
 ## [5.4.1] - 2026-12-29
 
 ### Changed

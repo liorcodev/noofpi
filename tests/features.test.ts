@@ -283,6 +283,24 @@ describe("defineAuth", () => {
     expect(router.currentRoute.value.path).toBe("/dashboard");
   });
 
+  it("ignores a ?redirect= that browsers read as another site", async () => {
+    const { mock, useAuth } = make();
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/:p(.*)*", component: { render: () => null } }],
+    });
+    await router.push({
+      path: "/signin",
+      query: { redirect: "/\t/evil.test" },
+    });
+    const { result: auth } = withNoofpi(() => useAuth(), {
+      client: mock.client,
+      router,
+    });
+    await auth.signIn(credentials);
+    expect(router.currentRoute.value.path).toBe("/dashboard");
+  });
+
   it("keeps one user per key", async () => {
     const { mock, useAuth } = make({ key: "admin" });
     const { result: auth } = withNoofpi(() => useAuth(), {

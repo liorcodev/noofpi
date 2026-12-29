@@ -2,6 +2,7 @@ import { inject, ref, shallowRef, type Ref } from "vue";
 import { routeLocationKey } from "vue-router";
 import type { DoofpiClientError } from "doofpi";
 import type { FetchMode } from "../fetch-mode";
+import { isLocalPath } from "../redirect-target";
 import {
   useDoofpi,
   type DoofpiClient,
@@ -86,13 +87,6 @@ export interface Auth<U, C> {
     options?: AuthCallOptions | Event,
   ): Promise<SafeDoofpiResult<unknown>>;
 }
-
-/** A path inside this app: never `//host` or `/\host`, which browsers read as another site */
-const isLocalPath = (value: unknown): value is string =>
-  typeof value === "string" &&
-  value.startsWith("/") &&
-  !value.startsWith("//") &&
-  !value.includes("\\");
 
 /**
  * Describes how your app signs users in and out once, and returns the `useAuth()` composable to use anywhere. Put it in

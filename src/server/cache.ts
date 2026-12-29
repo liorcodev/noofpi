@@ -57,9 +57,15 @@ export function cacheState(
   return age < rule.maxAge + (rule.swr ?? 0) ? "stale" : "expired";
 }
 
-/** The `Cache-Control` value of a rule's responses */
+/**
+ * The `Cache-Control` value of a rule's responses. A rule that varies by credentials renders someone's own page, so
+ * it is `private`: a shared cache (a CDN) may ignore cookies and hand that page to another visitor
+ */
 export function cacheControl(rule: CacheRule): string {
-  const parts = ["public", `max-age=${rule.maxAge}`];
+  const personal = rule.vary?.some((name) =>
+    /^(cookie|authorization)$/i.test(name),
+  );
+  const parts = [personal ? "private" : "public", `max-age=${rule.maxAge}`];
   if (rule.swr) parts.push(`stale-while-revalidate=${rule.swr}`);
   return parts.join(", ");
 }

@@ -97,6 +97,11 @@ function routeSecurity(mod: ServerModule, url: URL) {
 
 const CACHE_HEADER = "X-Noofpi-Cache";
 
+/** Tells browsers and CDNs which request headers the pages of a `cache` rule depend on */
+const addRuleVary = (headers: Headers, rule: CacheRule) => {
+  for (const name of rule.vary ?? []) appendVary(headers, name);
+};
+
 interface RequestScope {
   mod: ServerModule;
   request: Request;
@@ -310,6 +315,7 @@ export function createHandler(options: HandlerOptions): Handler {
     const headers = new Headers(page.headers);
     if (!headers.has("cache-control"))
       headers.set("Cache-Control", cacheControl(rule));
+    addRuleVary(headers, rule);
     headers.set(CACHE_HEADER, state);
     return new Response(request.method === "HEAD" ? null : page.body, {
       status: page.status,
@@ -463,7 +469,14 @@ export function createHandler(options: HandlerOptions): Handler {
     const rendered = isServerRendered(ssr, mod.config.routeRules, url.pathname);
     const cache = rule.cache || undefined;
     if (cache && rendered && !options.prerender) {
-      const personal = !!scope.session && !scope.session.session.isEmpty;
+      // A request with credentials may render someone's own page (its API calls forward them), so it is only shared
+      // between requests that `vary` keeps apart
+      const vary = cache.vary?.map((name) => name.toLowerCase()) ?? [];
+      const personal =
+        (!!scope.session && !scope.session.session.isEmpty) ||
+        ["cookie", "authorization"].some(
+          (name) => request.headers.has(name) && !vary.includes(name),
+        );
       if (usesNonce(security?.csp)) {
         // A nonce is per response: a stored page (or a CDN's copy) would reuse one for every visitor
         if (!warnedNonceCache) {
@@ -473,7 +486,7 @@ export function createHandler(options: HandlerOptions): Handler {
           );
         }
       } else if (personal) {
-        // The page holds the visitor's session data: it must not be stored for others
+        // The page may hold the visitor's own data: it must not be stored for others
         const response = await renderPage(scope, false);
         response.headers.set("Cache-Control", "private, no-store");
         response.headers.set(CACHE_HEADER, "BYPASS");
@@ -482,8 +495,10 @@ export function createHandler(options: HandlerOptions): Handler {
         return cachedPage(scope, cache);
       else {
         const response = await renderPage(scope, false);
-        if (response.status === 200)
+        if (response.status === 200) {
           response.headers.set("Cache-Control", cacheControl(cache));
+          addRuleVary(response.headers, cache);
+        }
         return response;
       }
     }

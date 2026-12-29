@@ -89,9 +89,16 @@ describe("routeGuard", () => {
     await router.push("/signin?redirect=/dashboard/settings");
     expect(router.currentRoute.value.path).toBe("/dashboard/settings");
 
-    await router.push("/");
-    await router.push({ path: "/signin", query: { redirect: "//evil.test" } });
-    expect(router.currentRoute.value.path).toBe("/dashboard");
+    for (const redirect of [
+      "//evil.test",
+      "/\\evil.test",
+      "/\t/evil.test",
+      "/\n/evil.test",
+    ]) {
+      await router.push("/");
+      await router.push({ path: "/signin", query: { redirect } });
+      expect(router.currentRoute.value.path).toBe("/dashboard");
+    }
   });
 
   it("reads the session as it is on the first load and fetches it on later navigations", async () => {
